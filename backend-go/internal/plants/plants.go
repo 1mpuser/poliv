@@ -28,7 +28,7 @@ func New(pool *pgxpool.Pool, zone *time.Location, lamps *lamps.Service) *Service
 
 func (s *Service) GetPlant(ctx context.Context, id int) (*models.Plant, error) {
 	row := s.Pool.QueryRow(ctx, `SELECT id, user_id, name, species, location, pot_size_l, added_at, notes,
-		water_interval_days, fertilizing_enabled, fertilizing_interval_days, light_target_hours, repot_check_interval_months
+		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, light_target_hours, repot_check_interval_months
 		FROM plants WHERE id=$1`, id)
 	return scanPlant(row)
 }
@@ -36,7 +36,7 @@ func (s *Service) GetPlant(ctx context.Context, id int) (*models.Plant, error) {
 func scanPlant(row pgx.Row) (*models.Plant, error) {
 	var p models.Plant
 	err := row.Scan(&p.ID, &p.UserID, &p.Name, &p.Species, &p.Location, &p.PotSizeL, &p.AddedAt, &p.Notes,
-		&p.WaterIntervalDays, &p.FertilizingEnabled, &p.FertilizingIntervalDays, &p.LightTargetHours, &p.RepotCheckIntervalMonths)
+		&p.WaterIntervalDays, &p.FertilizingEnabled, &p.FertilizingIntervalDays, &p.FoliarIntervalDays, &p.LightTargetHours, &p.RepotCheckIntervalMonths)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func scanPlant(row pgx.Row) (*models.Plant, error) {
 
 func (s *Service) PlantsByUser(ctx context.Context, userID int) ([]models.Plant, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT id, user_id, name, species, location, pot_size_l, added_at, notes,
-		water_interval_days, fertilizing_enabled, fertilizing_interval_days, light_target_hours, repot_check_interval_months
+		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, light_target_hours, repot_check_interval_months
 		FROM plants WHERE user_id=$1 ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
@@ -210,12 +210,17 @@ func (s *Service) buildSummary(ctx context.Context, plant *models.Plant, setting
 	water := summary.WaterStateOf(lastWater, lastCheck, plant.WaterIntervalDays, ahead, now, zone)
 
 	var lastFed models.FeedingLog
-	lastFed, lastFertName, err := s.lastFeeding(ctx, plant.ID)
+	lastFed, lastFertName, err := s.lastFeeding(ctx, plant.ID, "root")
 	if err != nil {
 		return nil, err
 	}
 	feed := summary.FeedStateOf(plant.FertilizingEnabled, ferts, feedPtr(lastFed.FedAt), lastFed.FertilizerTypeID,
 		settings.CurrentSeason, ahead, now, zone, plant.FertilizingIntervalDays)
+	lastFoliar, lastFoliarName, err := s.lastFeeding(ctx, plant.ID, "foliar")
+	if err != nil {
+		return nil, err
+	}
+	foliar := summary.FoliarStateOf(feedPtr(lastFoliar.FedAt), plant.FoliarIntervalDays, ahead, now, zone)
 
 	midnight := summary.LocalMidnight(summary.LocalDate(now, zone), zone)
 	ps, err := s.Lamps.PlantSessions(ctx, s.Pool, plant.ID, &midnight)
@@ -280,6 +285,7 @@ func (s *Service) buildSummary(ctx context.Context, plant *models.Plant, setting
 			IntervalDays: plant.WaterIntervalDays, DueInDays: water.DueInDays, Status: water.Status,
 		},
 		Feed: feedOut,
+		Foliar: foliarSummary(plant, lastFoliar, lastFoliarName, foliar, zone),
 		Fertilizers: fertsToSchema(ferts),
 		Lamp: schema.LampSummary{
 			HoursToday: render.F(hours), PlannedHours: render.F(plant.LightTargetHours),
@@ -293,10 +299,12 @@ func (s *Service) buildSummary(ctx context.Context, plant *models.Plant, setting
 	}, nil
 }
 
-func (s *Service) lastFeeding(ctx context.Context, plantID int) (models.FeedingLog, *string, error) {
+// lastFeeding — последняя подкормка растения данным способом (root | foliar): корневая и
+// листовая считаются раздельно, листовая не сбрасывает корневую и не двигает очередь удобрений.
+func (s *Service) lastFeeding(ctx context.Context, plantID int, method string) (models.FeedingLog, *string, error) {
 	row := s.Pool.QueryRow(ctx, `SELECT f.id, f.plant_id, f.fertilizer_type_id, f.method::text, f.fed_at, f.note, ft.name
 		FROM feeding_logs f LEFT JOIN fertilizer_types ft ON ft.id=f.fertilizer_type_id
-		WHERE f.plant_id=$1 ORDER BY f.fed_at DESC LIMIT 1`, plantID)
+		WHERE f.plant_id=$1 AND f.method=$2::feed_method ORDER BY f.fed_at DESC LIMIT 1`, plantID, method)
 	var f models.FeedingLog
 	var fertName *string
 	err := row.Scan(&f.ID, &f.PlantID, &f.FertilizerTypeID, &f.Method, &f.FedAt, &f.Note, &fertName)
@@ -415,7 +423,7 @@ func plantToOut(p *models.Plant, zone *time.Location) *schema.PlantOut {
 			Name: p.Name, Species: p.Species, Location: p.Location,
 			PotSizeL: render.MarshalF(p.PotSizeL), Notes: p.Notes,
 			WaterIntervalDays: p.WaterIntervalDays, FertilizingEnabled: p.FertilizingEnabled,
-			FertilizingIntervalDays: p.FertilizingIntervalDays,
+			FertilizingIntervalDays: p.FertilizingIntervalDays, FoliarIntervalDays: p.FoliarIntervalDays,
 			LightTargetHours: render.F(p.LightTargetHours), RepotCheckMonths: p.RepotCheckIntervalMonths,
 		},
 		ID: p.ID, AddedAt: render.Time(p.AddedAt, zone),
@@ -444,6 +452,22 @@ func feedSummary(plant *models.Plant, lastFed models.FeedingLog, lastFertName *s
 	}
 	if feed.DueDate != nil {
 		v := render.Date(*feed.DueDate)
+		out.DueDate = &v
+	}
+	return out
+}
+
+func foliarSummary(plant *models.Plant, last models.FeedingLog, lastFertName *string, st summary.FoliarState, zone *time.Location) schema.FoliarSummary {
+	out := schema.FoliarSummary{
+		DaysSince: st.DaysSince, IntervalDays: plant.FoliarIntervalDays,
+		DueInDays: st.DueInDays, Status: st.Status, LastFertilizerName: lastFertName,
+	}
+	if !last.FedAt.IsZero() {
+		v := render.Time(last.FedAt, zone)
+		out.LastAt = &v
+	}
+	if st.DueDate != nil {
+		v := render.Date(*st.DueDate)
 		out.DueDate = &v
 	}
 	return out
@@ -639,7 +663,7 @@ func (s *Service) Weekly(ctx context.Context, userID, plantID, weeks int) ([]sch
 	}
 	rows.Close()
 
-	rows, err = s.Pool.Query(ctx, `SELECT fed_at FROM feeding_logs WHERE plant_id=$1 AND fed_at >= $2`, plantID, since)
+	rows, err = s.Pool.Query(ctx, `SELECT fed_at FROM feeding_logs WHERE plant_id=$1 AND method='root' AND fed_at >= $2`, plantID, since)
 	if err != nil {
 		return nil, err
 	}

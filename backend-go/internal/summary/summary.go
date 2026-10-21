@@ -189,6 +189,33 @@ func FeedStateOf(enabled bool, types []Fertilizer, lastFedAt *time.Time, lastTyp
 	return FeedState{nxt, interval, &dueDate, &dueIn, daysSince, StatusFor(dueIn, ahead)}
 }
 
+type FoliarState struct {
+	DaysSince *int
+	DueDate   *Date
+	DueInDays *int
+	Status    string
+}
+
+// FoliarStateOf — состояние листовой подкормки. Она отдельна от корневой: lastAt — последняя
+// подкормка method='foliar', interval — plants.foliar_interval_days (nil — не отслеживается, off).
+func FoliarStateOf(lastAt *time.Time, interval *int, ahead int, now time.Time, loc *time.Location) FoliarState {
+	today := LocalDate(now, loc)
+	var daysSince *int
+	if lastAt != nil {
+		d := DateDiff(today, LocalDate(*lastAt, loc))
+		daysSince = &d
+	}
+	if interval == nil {
+		return FoliarState{daysSince, nil, nil, "off"}
+	}
+	dueDate := today
+	if lastAt != nil {
+		dueDate = DateAddDays(LocalDate(*lastAt, loc), *interval)
+	}
+	dueIn := DateDiff(dueDate, today)
+	return FoliarState{daysSince, &dueDate, &dueIn, StatusFor(dueIn, ahead)}
+}
+
 // ---------- лампа ----------
 
 // LampHoursBetween — часы горения в окне [start, end). Пересечения объединяются, открытая сессия — до now.

@@ -27,6 +27,7 @@ type Plant struct {
 	WaterIntervalDays          int
 	FertilizingEnabled         bool
 	FertilizingIntervalDays    *int
+	FoliarIntervalDays         *int
 	LightTargetHours           float64
 	RepotCheckIntervalMonths   int
 }

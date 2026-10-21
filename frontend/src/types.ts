@@ -13,6 +13,8 @@ export interface PlantFields {
   fertilizing_enabled: boolean;
   /** Свой интервал подкормки (дней). null — как у удобрения */
   fertilizing_interval_days: number | null;
+  /** Листовая подкормка раз в N дней. null — не отслеживать */
+  foliar_interval_days: number | null;
   /** Норма всего света в день: солнце + лампа */
   light_target_hours: number;
   repot_check_interval_months: number;
@@ -56,6 +58,16 @@ export interface PlantSummary {
     last_fertilizer_name: string | null;
     days_since: number | null;
     next: Fertilizer | null;
+    interval_days: number | null;
+    due_date: string | null;
+    due_in_days: number | null;
+    status: Status;
+  };
+  /** Листовая подкормка — отдельно от корневой (feed), со своим интервалом растения */
+  foliar: {
+    last_at: string | null;
+    last_fertilizer_name: string | null;
+    days_since: number | null;
     interval_days: number | null;
     due_date: string | null;
     due_in_days: number | null;

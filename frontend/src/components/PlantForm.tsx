@@ -12,6 +12,7 @@ export const EMPTY_PLANT: PlantFields = {
   water_interval_days: 4,
   fertilizing_enabled: true,
   fertilizing_interval_days: null,
+  foliar_interval_days: null,
   light_target_hours: 13,
   repot_check_interval_months: 12,
   fertilizer_ids: [],
@@ -196,6 +197,12 @@ export function PlantForm({ value, fertilizers = [], onChange }: {
           value={value.fertilizing_interval_days}
           placeholder="пусто — как у удобрения"
           onChange={(v) => set('fertilizing_interval_days', v)}
+        />
+        <IntField
+          label="Листовая подкормка раз в (дней)"
+          value={value.foliar_interval_days}
+          placeholder="пусто — не напоминать"
+          onChange={(v) => set('foliar_interval_days', v)}
         />
       </div>
     </>

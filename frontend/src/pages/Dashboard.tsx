@@ -18,10 +18,14 @@ function todo(list: PlantSummary[]): { status: Status; text: string } {
     else if (s.water.status === 'soon') parts.push('скоро проверка грунта');
     if (s.feed.status === 'late') parts.push('пора подкормить');
     else if (s.feed.status === 'soon') parts.push('скоро подкормка');
+    // старый ответ без foliar — не падаем
+    const foliar = s.foliar?.status ?? 'off';
+    if (foliar === 'late') parts.push('пора листовая подкормка');
+    else if (foliar === 'soon') parts.push('скоро листовая подкормка');
     if (s.repot.status === 'late') parts.push('пора проверить горшок');
     if (parts.length === 0) continue;
     lines.push(`${s.plant.name}: ${parts.join(', ')}.`);
-    if ([s.water.status, s.feed.status, s.repot.status].includes('late')) status = 'late';
+    if ([s.water.status, s.feed.status, foliar, s.repot.status].includes('late')) status = 'late';
     else if (status !== 'late') status = 'soon';
   }
   return { status, text: lines.length ? lines.join(' ') : 'Все растения в порядке' };
@@ -29,7 +33,7 @@ function todo(list: PlantSummary[]): { status: Status; text: string } {
 
 /** Растения, которым нужно внимание — сверху: сначала «пора», потом «скоро». */
 function priority(s: PlantSummary): number {
-  const st = [s.water.status, s.feed.status, s.repot.status];
+  const st = [s.water.status, s.feed.status, s.foliar?.status ?? 'off', s.repot.status];
   if (st.includes('late')) return 0;
   if (st.includes('soon')) return 1;
   return 2;

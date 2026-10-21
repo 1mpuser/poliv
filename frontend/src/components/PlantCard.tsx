@@ -13,7 +13,7 @@ export function PlantCard({
   s: PlantSummary;
   onChanged: () => void;
 }) {
-  const { plant, repot } = s;
+  const { plant, repot, foliar } = s;
   const place = [plant.species, plant.location].filter(Boolean).join(' · ');
 
   return (
@@ -39,6 +39,17 @@ export function PlantCard({
           <b>{repot.due_in_days <= 0 ? 'пора' : fmtDate(repot.next_check_date)}</b>
         </span>
       </p>
+
+      {foliar && foliar.status !== 'off' && (
+        <p className="plant-card__foot" data-kind="foliar" data-status={foliar.status}>
+          <Icon name="feed" />
+          <span>
+            {foliar.last_at ? `По листу ${fmtDate(foliar.last_at)}` : 'По листу ещё не подкармливали'}
+            {' · следующая '}
+            <b>{(foliar.due_in_days ?? 0) <= 0 ? 'пора' : fmtDate(foliar.due_date!)}</b>
+          </span>
+        </p>
+      )}
 
       <PlantActions s={s} onChanged={onChanged} />
     </article>

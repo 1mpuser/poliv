@@ -19,7 +19,7 @@ import (
 
 func (s *Server) ownedPlant(ctx context.Context, plantID, userID int) (*models.Plant, error) {
 	row := s.Pool.QueryRow(ctx, `SELECT id, user_id, name, species, location, pot_size_l, added_at, notes,
-		water_interval_days, fertilizing_enabled, fertilizing_interval_days, light_target_hours, repot_check_interval_months
+		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, light_target_hours, repot_check_interval_months
 		FROM plants WHERE id=$1 AND user_id=$2`, plantID, userID)
 	p, err := plants.ScanPlant(row)
 	if err == pgx.ErrNoRows {
@@ -108,6 +108,11 @@ func (s *Server) createPlant(w http.ResponseWriter, r *http.Request, user *model
 		writeValidation(w, []any{"интервал подкормки должен быть больше нуля"})
 		return
 	}
+	foliarInterval := bInt(b, "foliar_interval_days")
+	if foliarInterval != nil && *foliarInterval <= 0 {
+		writeValidation(w, []any{"интервал листовой подкормки должен быть больше нуля"})
+		return
+	}
 	fertIDs, _ := b.intList("fertilizer_ids")
 	if fertIDs == nil {
 		fertIDs = []int{}
@@ -118,9 +123,9 @@ func (s *Server) createPlant(w http.ResponseWriter, r *http.Request, user *model
 	}
 	var id int
 	err = s.Pool.QueryRow(r.Context(), `INSERT INTO plants
-		(user_id, name, species, location, pot_size_l, notes, water_interval_days, fertilizing_enabled, fertilizing_interval_days, light_target_hours, repot_check_interval_months)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-		user.ID, name, species, location, potSize, notes, water, fert, fertInterval, lightH, repotM).Scan(&id)
+		(user_id, name, species, location, pot_size_l, notes, water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, light_target_hours, repot_check_interval_months)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+		user.ID, name, species, location, potSize, notes, water, fert, fertInterval, foliarInterval, lightH, repotM).Scan(&id)
 	if err != nil {
 		writeDetail(w, http.StatusInternalServerError, err.Error())
 		return
@@ -188,6 +193,14 @@ func (s *Server) updatePlant(w http.ResponseWriter, r *http.Request, user *model
 			return
 		}
 		set["fertilizing_interval_days"] = iv
+	}
+	if b.has("foliar_interval_days") {
+		iv := bInt(b, "foliar_interval_days")
+		if iv != nil && *iv <= 0 {
+			writeValidation(w, []any{"интервал листовой подкормки должен быть больше нуля"})
+			return
+		}
+		set["foliar_interval_days"] = iv
 	}
 	if b.has("light_target_hours") {
 		set["light_target_hours"] = floatOr(b, "light_target_hours", 0)
@@ -418,7 +431,7 @@ func plantToSchema(p *models.Plant, zone *time.Location) *schema.PlantOut {
 			Name: p.Name, Species: p.Species, Location: p.Location,
 			PotSizeL: render.MarshalF(p.PotSizeL), Notes: p.Notes,
 			WaterIntervalDays: p.WaterIntervalDays, FertilizingEnabled: p.FertilizingEnabled,
-			FertilizingIntervalDays: p.FertilizingIntervalDays,
+			FertilizingIntervalDays: p.FertilizingIntervalDays, FoliarIntervalDays: p.FoliarIntervalDays,
 			LightTargetHours: render.F(p.LightTargetHours), RepotCheckMonths: p.RepotCheckIntervalMonths,
 		},
 		ID: p.ID, AddedAt: render.Time(p.AddedAt, zone),

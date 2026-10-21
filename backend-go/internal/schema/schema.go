@@ -16,6 +16,7 @@ type PlantFields struct {
 	WaterIntervalDays     int           `json:"water_interval_days"`
 	FertilizingEnabled    bool          `json:"fertilizing_enabled"`
 	FertilizingIntervalDays *int        `json:"fertilizing_interval_days"`
+	FoliarIntervalDays    *int          `json:"foliar_interval_days"`
 	LightTargetHours      render.F      `json:"light_target_hours"`
 	RepotCheckMonths      int           `json:"repot_check_interval_months"`
 }
@@ -174,6 +175,18 @@ type FeedSummary struct {
 	Status              string      `json:"status"`
 }
 
+// FoliarSummary — листовая подкормка, отдельно от корневой (feed). Интервал — у растения
+// (foliar_interval_days); null — не отслеживается, status off.
+type FoliarSummary struct {
+	LastAt             *string `json:"last_at"`
+	LastFertilizerName *string `json:"last_fertilizer_name"`
+	DaysSince          *int    `json:"days_since"`
+	IntervalDays       *int    `json:"interval_days"`
+	DueDate            *string `json:"due_date"`
+	DueInDays          *int    `json:"due_in_days"`
+	Status             string  `json:"status"`
+}
+
 type LampSummary struct {
 	HoursToday     render.F `json:"hours_today"`
 	PlannedHours   render.F `json:"planned_hours"`
@@ -212,6 +225,7 @@ type PlantSummary struct {
 	Season      string         `json:"season"`
 	Water       WaterSummary   `json:"water"`
 	Feed        FeedSummary    `json:"feed"`
+	Foliar      FoliarSummary  `json:"foliar"`
 	Fertilizers []Fertilizer   `json:"fertilizers"`
 	Lamp        LampSummary    `json:"lamp"`
 	Light       LightSummary   `json:"light"`

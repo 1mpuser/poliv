@@ -253,6 +253,42 @@ func TestFeedPlantIntervalNilFallsBackToType(t *testing.T) {
 	}
 }
 
+// TestFoliarNoIntervalIsOff — интервал листовой не задан: не отслеживается, срока нет.
+func TestFoliarNoIntervalIsOff(t *testing.T) {
+	s := summary.FoliarStateOf(tp(msk(2026, 9, 15, 9)), nil, 1, msk(2026, 9, 23), mskLoc)
+	if s.Status != "off" || s.DueDate != nil || s.DueInDays != nil || s.DaysSince == nil || *s.DaysSince != 8 {
+		t.Fatalf("got %+v", s)
+	}
+}
+
+// TestFoliarStatuses — срок от последней листовой + интервал растения: ok, soon, late.
+func TestFoliarStatuses(t *testing.T) {
+	last := tp(msk(2026, 9, 10, 9))
+	cases := []struct {
+		now    time.Time
+		dueIn  int
+		status string
+	}{
+		{msk(2026, 9, 20), 4, "ok"},
+		{msk(2026, 9, 23), 1, "soon"},
+		{msk(2026, 9, 24), 0, "late"},
+	}
+	for _, c := range cases {
+		s := summary.FoliarStateOf(last, tpi(14), 1, c.now, mskLoc)
+		if s.DueDate == nil || !s.DueDate.Equal(mkdate(2026, 9, 24)) || s.DueInDays == nil || *s.DueInDays != c.dueIn || s.Status != c.status {
+			t.Fatalf("%v: got %+v", c.now, s)
+		}
+	}
+}
+
+// TestFoliarNeverDoneIsDueToday — листовой ещё не было, интервал задан: срок сегодня.
+func TestFoliarNeverDoneIsDueToday(t *testing.T) {
+	s := summary.FoliarStateOf(nil, tpi(14), 1, msk(2026, 9, 23), mskLoc)
+	if s.DaysSince != nil || s.DueInDays == nil || *s.DueInDays != 0 || s.Status != "late" {
+		t.Fatalf("got %+v", s)
+	}
+}
+
 func TestLampTodayClipsAndCountsOpen(t *testing.T) {
 	now := msk(2026, 9, 23, 10)
 	sessions := []summary.Session{

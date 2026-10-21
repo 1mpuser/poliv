@@ -3,7 +3,7 @@ import { api } from '../api';
 import { fmtTime } from '../format';
 import { plugIssue } from '../lamp';
 import type { FeedMethod, PlantSummary } from '../types';
-import { Segmented, Sheet } from './controls';
+import { Sheet } from './controls';
 import { Icon } from './icons';
 import { useToast } from './toast';
 
@@ -21,7 +21,8 @@ export function PlantActions({ s, onChanged, style }: Props) {
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const [feedOpen, setFeedOpen] = useState(false);
+  // Какая подкормка открыта в шторке: корневая и листовая — разные действия
+  const [feedOpen, setFeedOpen] = useState<FeedMethod | null>(null);
   const plantId = s.plant.id;
 
   async function run(key: string, action: () => Promise<{ message: string; undo: () => Promise<void> }>) {
@@ -81,10 +82,12 @@ export function PlantActions({ s, onChanged, style }: Props) {
     });
 
   const feed = (fertilizerId: number, method: FeedMethod) => {
-    setFeedOpen(false);
-    run('feed', async () => {
+    setFeedOpen(null);
+    const key = method === 'root' ? 'feed' : 'foliar';
+    run(key, async () => {
       const { id } = await api.feed(plantId, fertilizerId, method);
-      return { message: 'Подкормка записана', undo: () => api.deleteFeeding(id) };
+      const message = method === 'root' ? 'Подкормка записана' : 'Листовая подкормка записана';
+      return { message, undo: () => api.deleteFeeding(id) };
     });
   };
 
@@ -99,8 +102,11 @@ export function PlantActions({ s, onChanged, style }: Props) {
         <button className={cls('check')} type="button" disabled={busy === 'check'} onClick={checkSoil}>
           <Icon name="leaf" />Проверил
         </button>
-        <button className={cls('feed')} type="button" disabled={busy === 'feed'} onClick={() => setFeedOpen(true)}>
+        <button className={cls('feed')} type="button" disabled={busy === 'feed'} onClick={() => setFeedOpen('root')}>
           <Icon name="feed" />Подкормить
+        </button>
+        <button className={cls('foliar')} type="button" disabled={busy === 'foliar'} onClick={() => setFeedOpen('foliar')}>
+          <Icon name="feed" />По листу
         </button>
         <button
           className={`${cls('lamp')}${lampIssue ? ' action--warn' : ''}`}
@@ -132,35 +138,44 @@ export function PlantActions({ s, onChanged, style }: Props) {
           </button>
         )}
       </div>
-      <Sheet open={feedOpen} onClose={() => setFeedOpen(false)}>
-        <FeedForm s={s} onSubmit={feed} onCancel={() => setFeedOpen(false)} />
+      <Sheet open={feedOpen !== null} onClose={() => setFeedOpen(null)}>
+        {feedOpen && (
+          <FeedForm key={feedOpen} s={s} method={feedOpen} onSubmit={feed} onCancel={() => setFeedOpen(null)} />
+        )}
       </Sheet>
     </>
   );
 }
 
+/** Корневая и листовая — отдельные записи: листовая не сбрасывает корневую и не двигает очередь удобрений */
 function FeedForm({
   s,
+  method,
   onSubmit,
   onCancel,
 }: {
   s: PlantSummary;
+  method: FeedMethod;
   onSubmit: (fertilizerId: number, method: FeedMethod) => void;
   onCancel: () => void;
 }) {
-  // Удобрения растения — только его набор, следующее по кругу предзаполнено
+  const root = method === 'root';
+  const title = root ? 'Подкормка' : 'Листовая подкормка';
+  // Удобрения растения — только его набор
   // старый ответ может отдать null — не даём find/map упасть
   const fertilizers = s.fertilizers ?? [];
-  // Предзаполнено предложенным следующим типом
-  const [fertId, setFertId] = useState<number | undefined>(s.feed.next?.id ?? fertilizers[0]?.id);
-  const [method, setMethod] = useState<FeedMethod>('root');
+  // Корневая — предзаполнена следующим по кругу; листовая — тем, чем подкармливали по листу в прошлый раз
+  const lastFoliar = fertilizers.find((f) => f.name === s.foliar?.last_fertilizer_name);
+  const [fertId, setFertId] = useState<number | undefined>(
+    (root ? s.feed.next?.id : lastFoliar?.id) ?? fertilizers[0]?.id,
+  );
   const fert = fertilizers.find((f) => f.id === fertId);
-  const dose = fert ? (method === 'root' ? fert.root_dose_ml_per_l : fert.foliar_dose_ml_per_l) : null;
+  const dose = fert ? (root ? fert.root_dose_ml_per_l : fert.foliar_dose_ml_per_l) : null;
 
   if (fertilizers.length === 0) {
     return (
       <>
-        <h2 className="sheet__title">Подкормка</h2>
+        <h2 className="sheet__title">{title}</h2>
         <p className="sheet__hint">Сначала добавьте удобрение в настройках.</p>
         <button className="btn" type="button" onClick={onCancel}>Закрыть</button>
       </>
@@ -173,33 +188,27 @@ function FeedForm({
       onSubmit={(e) => { e.preventDefault(); if (fertId) onSubmit(fertId, method); }}
     >
       <div>
-        <h2 className="sheet__title">Подкормка: {s.plant.name}</h2>
-        {s.feed.next && <p className="sheet__hint">По очереди следующее: {s.feed.next.name}</p>}
+        <h2 className="sheet__title">{title}: {s.plant.name}</h2>
+        {root && s.feed.next && <p className="sheet__hint">По очереди следующее: {s.feed.next.name}</p>}
+        {!root && <p className="sheet__hint">Считается отдельно от корневой подкормки</p>}
       </div>
       <label>
         <span className="label">Удобрение</span>
         <select className="select" value={fertId} onChange={(e) => setFertId(Number(e.target.value))}>
           {fertilizers.map((f) => (
             <option key={f.id} value={f.id}>
-              {f.name}{f.npk ? ` (NPK ${f.npk})` : ''}{f.id === s.feed.next?.id ? ' — по очереди' : ''}
+              {f.name}{f.npk ? ` (NPK ${f.npk})` : ''}{root && f.id === s.feed.next?.id ? ' — по очереди' : ''}
             </option>
           ))}
         </select>
       </label>
-      <div>
-        <span className="label">Способ</span>
-        <Segmented
-          label="Способ подкормки"
-          value={method}
-          onChange={setMethod}
-          options={[{ value: 'root', label: 'Под корень' }, { value: 'foliar', label: 'По листу' }]}
-        />
-      </div>
       <p className="sheet__hint">
-        {dose != null ? `Доза: ${dose} мл на 1 л воды` : 'Доза не указана — заполните её в настройках удобрения'}
+        {dose != null
+          ? `Доза${root ? '' : ' по листу'}: ${dose} мл на 1 л воды`
+          : 'Доза не указана — заполните её в настройках удобрения'}
       </p>
       <div className="btn-row">
-        <button className="btn btn--primary" type="submit" style={{ flex: 1 }}>Записать подкормку</button>
+        <button className="btn btn--primary" type="submit" style={{ flex: 1 }}>{root ? 'Записать подкормку' : 'Записать листовую'}</button>
         <button className="btn" type="button" onClick={onCancel}>Отмена</button>
       </div>
     </form>

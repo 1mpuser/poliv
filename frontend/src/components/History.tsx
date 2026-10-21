@@ -23,8 +23,8 @@ function describe(e: HistoryEvent): { title: string; note: string } {
       return { title: 'Проверка грунта', note: extra.join('') };
     case 'feed':
       return {
-        title: 'Подкормка',
-        note: [e.fertilizer_name ?? 'удобрение удалено', e.method === 'foliar' ? 'по листу' : 'под корень', ...extra].join(', '),
+        title: e.method === 'foliar' ? 'Листовая подкормка' : 'Подкормка',
+        note: [e.fertilizer_name ?? 'удобрение удалено', ...extra].join(', '),
       };
     case 'lamp':
       return {
