@@ -99,3 +99,94 @@ func TestFoliarSeparateFromRoot(t *testing.T) {
 		t.Fatalf("чужое растение -> %d", resp.StatusCode)
 	}
 }
+
+// TestFeedingPause — пауза подкормок у растения: срок корневой и листовой сдвигается на конец паузы,
+// «пора» не показывается; null снимает паузу; плохая дата — 422; чужое растение — 404.
+func TestFeedingPause(t *testing.T) {
+	requireDB(t)
+	admin := adminToken(t)
+	_, tok := makeUser(t, admin, "feedpause@example.com", "user-pass-1")
+	pid := createPlantFor(t, tok, "Лайм")
+
+	// ни разу не подкармливали — корневая «пора» сегодня; листовая раз в 12 — тоже
+	resp := req(t, "PATCH", fmt.Sprintf("/api/plants/%d", pid), map[string]any{"foliar_interval_days": 12}, tok)
+	resp.Body.Close()
+	var sum map[string]any
+	getJSON(t, fmt.Sprintf("/api/plants/%d/summary", pid), tok, &sum)
+	if s := sum["feed"].(map[string]any)["status"]; s != "late" {
+		t.Fatalf("до паузы feed %v", s)
+	}
+
+	until := time.Now().In(zoneLoc).AddDate(0, 0, 14).Format("2006-01-02")
+	var plant map[string]any
+	resp = req(t, "PATCH", fmt.Sprintf("/api/plants/%d", pid), map[string]any{"feeding_paused_until": until}, tok)
+	if resp.StatusCode != 200 {
+		t.Fatalf("pause -> %d", resp.StatusCode)
+	}
+	decode(t, resp, &plant)
+	if plant["feeding_paused_until"] != until {
+		t.Fatalf("feeding_paused_until %v", plant["feeding_paused_until"])
+	}
+	getJSON(t, fmt.Sprintf("/api/plants/%d/summary", pid), tok, &sum)
+	feed := sum["feed"].(map[string]any)
+	if feed["status"] != "ok" || feed["due_date"] != until || feed["due_in_days"] != float64(14) || feed["paused_until"] != until {
+		t.Fatalf("feed на паузе %v", feed)
+	}
+	foliar := sum["foliar"].(map[string]any)
+	if foliar["status"] != "ok" || foliar["due_date"] != until {
+		t.Fatalf("foliar на паузе %v", foliar)
+	}
+
+	resp = req(t, "PATCH", fmt.Sprintf("/api/plants/%d", pid), map[string]any{"feeding_paused_until": nil}, tok)
+	resp.Body.Close()
+	getJSON(t, fmt.Sprintf("/api/plants/%d/summary", pid), tok, &sum)
+	feed = sum["feed"].(map[string]any)
+	if feed["status"] != "late" || feed["paused_until"] != nil {
+		t.Fatalf("после снятия паузы %v", feed)
+	}
+
+	resp = req(t, "PATCH", fmt.Sprintf("/api/plants/%d", pid), map[string]any{"feeding_paused_until": "через две недели"}, tok)
+	resp.Body.Close()
+	if resp.StatusCode != 422 {
+		t.Fatalf("плохая дата -> %d", resp.StatusCode)
+	}
+	_, other := makeUser(t, admin, "feedpause2@example.com", "user-pass-1")
+	resp = req(t, "PATCH", fmt.Sprintf("/api/plants/%d", pid), map[string]any{"feeding_paused_until": until}, other)
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("чужое растение -> %d", resp.StatusCode)
+	}
+}
+
+// TestFoliarRotation — листовая предлагает следующее удобрение по кругу своими записями.
+func TestFoliarRotation(t *testing.T) {
+	requireDB(t)
+	admin := adminToken(t)
+	_, tok := makeUser(t, admin, "foliarrot@example.com", "user-pass-1")
+	pid := createPlantFor(t, tok, "Лайм")
+	var ferts []map[string]any
+	getJSON(t, "/api/fertilizers", tok, &ferts)
+	if len(ferts) < 2 {
+		t.Skip("нужно два удобрения")
+	}
+	fid0 := int(ferts[0]["id"].(float64))
+	fid1 := int(ferts[1]["id"].(float64))
+	for _, id := range []int{fid0, fid1} {
+		resp := req(t, "PATCH", fmt.Sprintf("/api/fertilizers/%d", id), map[string]any{"foliar_dose_ml_per_l": 1.5}, tok)
+		resp.Body.Close()
+	}
+	// корневая первым удобрением не трогает листовую очередь
+	resp := req(t, "POST", "/api/feedings", map[string]any{"plant_id": pid, "fertilizer_type_id": fid0, "method": "root"}, tok)
+	resp.Body.Close()
+	var sum map[string]any
+	getJSON(t, fmt.Sprintf("/api/plants/%d/summary", pid), tok, &sum)
+	if n := sum["foliar"].(map[string]any)["next"].(map[string]any); int(n["id"].(float64)) != fid0 {
+		t.Fatalf("foliar next до листовых %v", n)
+	}
+	resp = req(t, "POST", "/api/feedings", map[string]any{"plant_id": pid, "fertilizer_type_id": fid0, "method": "foliar"}, tok)
+	resp.Body.Close()
+	getJSON(t, fmt.Sprintf("/api/plants/%d/summary", pid), tok, &sum)
+	if n := sum["foliar"].(map[string]any)["next"].(map[string]any); int(n["id"].(float64)) != fid1 {
+		t.Fatalf("foliar next после листовой %v", n)
+	}
+}

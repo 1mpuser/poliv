@@ -23,7 +23,7 @@ function applyTheme(t: Theme) {
   try { localStorage.setItem('theme', t); } catch { /* тема применится только до перезагрузки */ }
 }
 
-const fields = ({ id: _id, added_at: _a, ...rest }: Plant): PlantFields => rest;
+const fields = ({ id: _id, added_at: _a, feeding_paused_until: _p, ...rest }: Plant): PlantFields => rest;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // Кнопкой «Сохранить» уходят только эти поля; город сохраняется сразу в блоке «Свет»
 const general = ({ current_season, notify_days_ahead }: AppSettings) => ({ current_season, notify_days_ahead });

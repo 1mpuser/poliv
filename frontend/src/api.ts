@@ -116,6 +116,8 @@ export const api = {
   plants: () => get<Plant[]>('/plants'),
   createPlant: (data: Partial<PlantFields>) => post<Plant>('/plants', data),
   updatePlant: (id: number, data: Partial<PlantFields>) => patch<Plant>(`/plants/${id}`, data),
+  /** Пауза подкормок до даты (YYYY-MM-DD) или null — снять */
+  pauseFeeding: (id: number, until: string | null) => patch<Plant>(`/plants/${id}`, { feeding_paused_until: until }),
   deletePlant: (id: number) => del(`/plants/${id}`),
   history(id: number, opts: { types?: EventType[]; from?: string; to?: string }) {
     const q = new URLSearchParams();

@@ -1,4 +1,4 @@
-import { DAYS, fmtHours, plural } from '../format';
+import { DAYS, fmtDate, fmtHours, plural } from '../format';
 import type { PlantSummary, Status } from '../types';
 import { Icon, type IconName } from './icons';
 
@@ -56,6 +56,7 @@ export function PlantStats({ s, detailed }: { s: PlantSummary; detailed?: boolea
     feedValue = String(Math.max(0, feed.due_in_days ?? 0));
     feedUnit = 'д';
     feedLabel = detailed ? `до ${feed.next.name}, раз в ${feed.interval_days} д` : `до ${feed.next.name}`;
+    if (feed.paused_until) feedLabel = `пауза до ${fmtDate(feed.paused_until)}`;
   }
 
   return (

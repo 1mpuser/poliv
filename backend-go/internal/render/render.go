@@ -68,6 +68,15 @@ func Date(t time.Time) string {
 	return t.Format("2006-01-02")
 }
 
+// OptDate — дата или nil.
+func OptDate(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := Date(*t)
+	return &s
+}
+
 // ClockTime — время суток как time.isoformat() (HH:MM:SS).
 func ClockTime(t time.Time) string {
 	return t.Format("15:04:05")

@@ -17,6 +17,8 @@ type PlantFields struct {
 	FertilizingEnabled    bool          `json:"fertilizing_enabled"`
 	FertilizingIntervalDays *int        `json:"fertilizing_interval_days"`
 	FoliarIntervalDays    *int          `json:"foliar_interval_days"`
+	// Пауза подкормок до даты (YYYY-MM-DD, не включая её); null — паузы нет
+	FeedingPausedUntil    *string       `json:"feeding_paused_until"`
 	LightTargetHours      render.F      `json:"light_target_hours"`
 	RepotCheckMonths      int           `json:"repot_check_interval_months"`
 }
@@ -173,11 +175,14 @@ type FeedSummary struct {
 	DueDate             *string     `json:"due_date"`
 	DueInDays           *int        `json:"due_in_days"`
 	Status              string      `json:"status"`
+	// Идущая пауза подкормок (YYYY-MM-DD) — действует и на листовую; прошла или нет — null
+	PausedUntil         *string     `json:"paused_until"`
 }
 
 // FoliarSummary — листовая подкормка, отдельно от корневой (feed). Интервал — у растения
 // (foliar_interval_days); null — не отслеживается, status off.
 type FoliarSummary struct {
+	Next               *Fertilizer `json:"next"`
 	LastAt             *string `json:"last_at"`
 	LastFertilizerName *string `json:"last_fertilizer_name"`
 	DaysSince          *int    `json:"days_since"`

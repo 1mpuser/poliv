@@ -190,15 +190,27 @@ func FeedStateOf(enabled bool, types []Fertilizer, lastFedAt *time.Time, lastTyp
 }
 
 type FoliarState struct {
+	Next      *Fertilizer
 	DaysSince *int
 	DueDate   *Date
 	DueInDays *int
 	Status    string
 }
 
-// FoliarStateOf — состояние листовой подкормки. Она отдельна от корневой: lastAt — последняя
-// подкормка method='foliar', interval — plants.foliar_interval_days (nil — не отслеживается, off).
-func FoliarStateOf(lastAt *time.Time, interval *int, ahead int, now time.Time, loc *time.Location) FoliarState {
+// FoliarStateOf — состояние листовой подкормки. Она отдельна от корневой: lastAt и lastTypeID —
+// последняя подкормка method='foliar', interval — plants.foliar_interval_days (nil — не отслеживается, off).
+// Next — следующее по кругу среди удобрений набора с дозой по листу (нет ни одной дозы — весь набор).
+func FoliarStateOf(types []Fertilizer, lastTypeID *int, lastAt *time.Time, interval *int, ahead int, now time.Time, loc *time.Location) FoliarState {
+	var foliarTypes []Fertilizer
+	for _, f := range types {
+		if f.FoliarDoseMlPerL != nil {
+			foliarTypes = append(foliarTypes, f)
+		}
+	}
+	if len(foliarTypes) == 0 {
+		foliarTypes = types
+	}
+	nxt := PickNextFertilizer(foliarTypes, lastTypeID)
 	today := LocalDate(now, loc)
 	var daysSince *int
 	if lastAt != nil {
@@ -206,14 +218,52 @@ func FoliarStateOf(lastAt *time.Time, interval *int, ahead int, now time.Time, l
 		daysSince = &d
 	}
 	if interval == nil {
-		return FoliarState{daysSince, nil, nil, "off"}
+		return FoliarState{nxt, daysSince, nil, nil, "off"}
 	}
 	dueDate := today
 	if lastAt != nil {
 		dueDate = DateAddDays(LocalDate(*lastAt, loc), *interval)
 	}
 	dueIn := DateDiff(dueDate, today)
-	return FoliarState{daysSince, &dueDate, &dueIn, StatusFor(dueIn, ahead)}
+	return FoliarState{nxt, daysSince, &dueDate, &dueIn, StatusFor(dueIn, ahead)}
+}
+
+// ---------- пауза подкормок ----------
+
+// ActivePause — дата конца паузы подкормок (plants.feeding_paused_until), если пауза ещё идёт:
+// сегодня раньше этой даты. Прошедшая пауза или её нет — nil.
+func ActivePause(until *Date, now time.Time, loc *time.Location) *Date {
+	if until == nil || !LocalDate(now, loc).Before(*until) {
+		return nil
+	}
+	return until
+}
+
+// pauseDue — пауза сдвигает срок на её конец, если он раньше: во время паузы не «пора»,
+// в день окончания просроченная подкормка снова «пора». Выключенное (нет срока) не трогаем.
+func pauseDue(dueDate *Date, until *Date, ahead int, now time.Time, loc *time.Location) (*Date, *int, string, bool) {
+	if dueDate == nil || until == nil || !dueDate.Before(*until) {
+		return nil, nil, "", false
+	}
+	d := *until
+	dueIn := DateDiff(d, LocalDate(now, loc))
+	return &d, &dueIn, StatusFor(dueIn, ahead), true
+}
+
+// Paused — состояние корневой подкормки с учётом паузы до until (nil — без паузы).
+func (st FeedState) Paused(until *Date, ahead int, now time.Time, loc *time.Location) FeedState {
+	if d, in, status, ok := pauseDue(st.DueDate, until, ahead, now, loc); ok {
+		st.DueDate, st.DueInDays, st.Status = d, in, status
+	}
+	return st
+}
+
+// Paused — состояние листовой подкормки с учётом той же паузы.
+func (st FoliarState) Paused(until *Date, ahead int, now time.Time, loc *time.Location) FoliarState {
+	if d, in, status, ok := pauseDue(st.DueDate, until, ahead, now, loc); ok {
+		st.DueDate, st.DueInDays, st.Status = d, in, status
+	}
+	return st
 }
 
 // ---------- лампа ----------

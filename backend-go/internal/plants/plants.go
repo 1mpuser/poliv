@@ -28,7 +28,7 @@ func New(pool *pgxpool.Pool, zone *time.Location, lamps *lamps.Service) *Service
 
 func (s *Service) GetPlant(ctx context.Context, id int) (*models.Plant, error) {
 	row := s.Pool.QueryRow(ctx, `SELECT id, user_id, name, species, location, pot_size_l, added_at, notes,
-		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, light_target_hours, repot_check_interval_months
+		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, feeding_paused_until, light_target_hours, repot_check_interval_months
 		FROM plants WHERE id=$1`, id)
 	return scanPlant(row)
 }
@@ -36,7 +36,7 @@ func (s *Service) GetPlant(ctx context.Context, id int) (*models.Plant, error) {
 func scanPlant(row pgx.Row) (*models.Plant, error) {
 	var p models.Plant
 	err := row.Scan(&p.ID, &p.UserID, &p.Name, &p.Species, &p.Location, &p.PotSizeL, &p.AddedAt, &p.Notes,
-		&p.WaterIntervalDays, &p.FertilizingEnabled, &p.FertilizingIntervalDays, &p.FoliarIntervalDays, &p.LightTargetHours, &p.RepotCheckIntervalMonths)
+		&p.WaterIntervalDays, &p.FertilizingEnabled, &p.FertilizingIntervalDays, &p.FoliarIntervalDays, &p.FeedingPausedUntil, &p.LightTargetHours, &p.RepotCheckIntervalMonths)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func scanPlant(row pgx.Row) (*models.Plant, error) {
 
 func (s *Service) PlantsByUser(ctx context.Context, userID int) ([]models.Plant, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT id, user_id, name, species, location, pot_size_l, added_at, notes,
-		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, light_target_hours, repot_check_interval_months
+		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, feeding_paused_until, light_target_hours, repot_check_interval_months
 		FROM plants WHERE user_id=$1 ORDER BY id`, userID)
 	if err != nil {
 		return nil, err
@@ -214,13 +214,16 @@ func (s *Service) buildSummary(ctx context.Context, plant *models.Plant, setting
 	if err != nil {
 		return nil, err
 	}
+	// Пауза подкормок сдвигает срок и корневой, и листовой на свой конец
+	pause := summary.ActivePause(plant.FeedingPausedUntil, now, zone)
 	feed := summary.FeedStateOf(plant.FertilizingEnabled, ferts, feedPtr(lastFed.FedAt), lastFed.FertilizerTypeID,
-		settings.CurrentSeason, ahead, now, zone, plant.FertilizingIntervalDays)
+		settings.CurrentSeason, ahead, now, zone, plant.FertilizingIntervalDays).Paused(pause, ahead, now, zone)
 	lastFoliar, lastFoliarName, err := s.lastFeeding(ctx, plant.ID, "foliar")
 	if err != nil {
 		return nil, err
 	}
-	foliar := summary.FoliarStateOf(feedPtr(lastFoliar.FedAt), plant.FoliarIntervalDays, ahead, now, zone)
+	foliar := summary.FoliarStateOf(ferts, lastFoliar.FertilizerTypeID, feedPtr(lastFoliar.FedAt), plant.FoliarIntervalDays,
+		ahead, now, zone).Paused(pause, ahead, now, zone)
 
 	midnight := summary.LocalMidnight(summary.LocalDate(now, zone), zone)
 	ps, err := s.Lamps.PlantSessions(ctx, s.Pool, plant.ID, &midnight)
@@ -259,6 +262,9 @@ func (s *Service) buildSummary(ctx context.Context, plant *models.Plant, setting
 	plantOut.FertilizerIDs = fertIDsFrom(ferts)
 	feedOut := feedSummary(plant, lastFed, lastFertName, feed, zone)
 	feedOut.Next = fertToSchema(ferts, feed.Next)
+	feedOut.PausedUntil = render.OptDate(pause)
+	foliarOut := foliarSummary(plant, lastFoliar, lastFoliarName, foliar, zone)
+	foliarOut.Next = fertToSchema(ferts, foliar.Next)
 
 	brief, err := s.Lamps.Brief(ctx, lamp, now)
 	if err != nil {
@@ -285,7 +291,7 @@ func (s *Service) buildSummary(ctx context.Context, plant *models.Plant, setting
 			IntervalDays: plant.WaterIntervalDays, DueInDays: water.DueInDays, Status: water.Status,
 		},
 		Feed: feedOut,
-		Foliar: foliarSummary(plant, lastFoliar, lastFoliarName, foliar, zone),
+		Foliar: foliarOut,
 		Fertilizers: fertsToSchema(ferts),
 		Lamp: schema.LampSummary{
 			HoursToday: render.F(hours), PlannedHours: render.F(plant.LightTargetHours),
@@ -424,6 +430,7 @@ func plantToOut(p *models.Plant, zone *time.Location) *schema.PlantOut {
 			PotSizeL: render.MarshalF(p.PotSizeL), Notes: p.Notes,
 			WaterIntervalDays: p.WaterIntervalDays, FertilizingEnabled: p.FertilizingEnabled,
 			FertilizingIntervalDays: p.FertilizingIntervalDays, FoliarIntervalDays: p.FoliarIntervalDays,
+			FeedingPausedUntil: render.OptDate(p.FeedingPausedUntil),
 			LightTargetHours: render.F(p.LightTargetHours), RepotCheckMonths: p.RepotCheckIntervalMonths,
 		},
 		ID: p.ID, AddedAt: render.Time(p.AddedAt, zone),

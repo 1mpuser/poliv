@@ -19,7 +19,7 @@ import (
 
 func (s *Server) ownedPlant(ctx context.Context, plantID, userID int) (*models.Plant, error) {
 	row := s.Pool.QueryRow(ctx, `SELECT id, user_id, name, species, location, pot_size_l, added_at, notes,
-		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, light_target_hours, repot_check_interval_months
+		water_interval_days, fertilizing_enabled, fertilizing_interval_days, foliar_interval_days, feeding_paused_until, light_target_hours, repot_check_interval_months
 		FROM plants WHERE id=$1 AND user_id=$2`, plantID, userID)
 	p, err := plants.ScanPlant(row)
 	if err == pgx.ErrNoRows {
@@ -201,6 +201,14 @@ func (s *Server) updatePlant(w http.ResponseWriter, r *http.Request, user *model
 			return
 		}
 		set["foliar_interval_days"] = iv
+	}
+	if b.has("feeding_paused_until") {
+		d, err := b.dateField("feeding_paused_until")
+		if err != nil {
+			writeValidation(w, []any{"пауза подкормок — дата YYYY-MM-DD или null"})
+			return
+		}
+		set["feeding_paused_until"] = d
 	}
 	if b.has("light_target_hours") {
 		set["light_target_hours"] = floatOr(b, "light_target_hours", 0)
@@ -432,6 +440,7 @@ func plantToSchema(p *models.Plant, zone *time.Location) *schema.PlantOut {
 			PotSizeL: render.MarshalF(p.PotSizeL), Notes: p.Notes,
 			WaterIntervalDays: p.WaterIntervalDays, FertilizingEnabled: p.FertilizingEnabled,
 			FertilizingIntervalDays: p.FertilizingIntervalDays, FoliarIntervalDays: p.FoliarIntervalDays,
+			FeedingPausedUntil: render.OptDate(p.FeedingPausedUntil),
 			LightTargetHours: render.F(p.LightTargetHours), RepotCheckMonths: p.RepotCheckIntervalMonths,
 		},
 		ID: p.ID, AddedAt: render.Time(p.AddedAt, zone),

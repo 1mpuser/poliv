@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { api } from '../api';
-import { fmtTime } from '../format';
+import { fmtDate, fmtTime, isoDay } from '../format';
 import { plugIssue } from '../lamp';
 import type { FeedMethod, PlantSummary } from '../types';
 import { Sheet } from './controls';
@@ -91,6 +91,23 @@ export function PlantActions({ s, onChanged, style }: Props) {
     });
   };
 
+  // Пауза подкормок (корневой и листовой) до даты; «Отменить» возвращает прежнюю
+  const pauseFeeding = (weeks: number | null) => {
+    setFeedOpen(null);
+    const before = s.plant.feeding_paused_until;
+    run('feed', async () => {
+      let until: string | null = null;
+      if (weeks) {
+        const d = new Date();
+        d.setDate(d.getDate() + weeks * 7);
+        until = isoDay(d);
+      }
+      await api.pauseFeeding(plantId, until);
+      const message = until ? `Подкормки на паузе до ${fmtDate(until)}` : 'Пауза подкормок снята';
+      return { message, undo: async () => { await api.pauseFeeding(plantId, before); } };
+    });
+  };
+
   const cls = (key: string) => `action${done === key ? ' is-done' : ''}`;
 
   return (
@@ -140,7 +157,7 @@ export function PlantActions({ s, onChanged, style }: Props) {
       </div>
       <Sheet open={feedOpen !== null} onClose={() => setFeedOpen(null)}>
         {feedOpen && (
-          <FeedForm key={feedOpen} s={s} method={feedOpen} onSubmit={feed} onCancel={() => setFeedOpen(null)} />
+          <FeedForm key={feedOpen} s={s} method={feedOpen} onSubmit={feed} onPause={pauseFeeding} onCancel={() => setFeedOpen(null)} />
         )}
       </Sheet>
     </>
@@ -152,11 +169,14 @@ function FeedForm({
   s,
   method,
   onSubmit,
+  onPause,
   onCancel,
 }: {
   s: PlantSummary;
   method: FeedMethod;
   onSubmit: (fertilizerId: number, method: FeedMethod) => void;
+  /** Пауза подкормок на N недель; null — снять */
+  onPause: (weeks: number | null) => void;
   onCancel: () => void;
 }) {
   const root = method === 'root';
@@ -164,11 +184,10 @@ function FeedForm({
   // Удобрения растения — только его набор
   // старый ответ может отдать null — не даём find/map упасть
   const fertilizers = s.fertilizers ?? [];
-  // Корневая — предзаполнена следующим по кругу; листовая — тем, чем подкармливали по листу в прошлый раз
-  const lastFoliar = fertilizers.find((f) => f.name === s.foliar?.last_fertilizer_name);
-  const [fertId, setFertId] = useState<number | undefined>(
-    (root ? s.feed.next?.id : lastFoliar?.id) ?? fertilizers[0]?.id,
-  );
+  // Предзаполнено следующим по кругу — у корневой и листовой очереди свои
+  const next = root ? s.feed.next : s.foliar?.next;
+  const pausedUntil = s.feed.paused_until;
+  const [fertId, setFertId] = useState<number | undefined>(next?.id ?? fertilizers[0]?.id);
   const fert = fertilizers.find((f) => f.id === fertId);
   const dose = fert ? (root ? fert.root_dose_ml_per_l : fert.foliar_dose_ml_per_l) : null;
 
@@ -189,15 +208,16 @@ function FeedForm({
     >
       <div>
         <h2 className="sheet__title">{title}: {s.plant.name}</h2>
-        {root && s.feed.next && <p className="sheet__hint">По очереди следующее: {s.feed.next.name}</p>}
+        {next && <p className="sheet__hint">По очереди следующее: {next.name}</p>}
         {!root && <p className="sheet__hint">Считается отдельно от корневой подкормки</p>}
+        {pausedUntil && <p className="sheet__hint">Подкормки на паузе до {fmtDate(pausedUntil)}</p>}
       </div>
       <label>
         <span className="label">Удобрение</span>
         <select className="select" value={fertId} onChange={(e) => setFertId(Number(e.target.value))}>
           {fertilizers.map((f) => (
             <option key={f.id} value={f.id}>
-              {f.name}{f.npk ? ` (NPK ${f.npk})` : ''}{root && f.id === s.feed.next?.id ? ' — по очереди' : ''}
+              {f.name}{f.npk ? ` (NPK ${f.npk})` : ''}{f.id === next?.id ? ' — по очереди' : ''}
             </option>
           ))}
         </select>
@@ -211,6 +231,23 @@ function FeedForm({
         <button className="btn btn--primary" type="submit" style={{ flex: 1 }}>{root ? 'Записать подкормку' : 'Записать листовую'}</button>
         <button className="btn" type="button" onClick={onCancel}>Отмена</button>
       </div>
+      {root && (
+        <div>
+          <span className="label">Пауза подкормок</span>
+          <p className="sheet__hint">Без напоминаний о корневой и листовой, потом снова «пора»</p>
+          <div className="btn-row">
+            {pausedUntil ? (
+              <button className="btn btn--sm" type="button" onClick={() => onPause(null)}>Снять паузу</button>
+            ) : (
+              [1, 2, 4].map((w) => (
+                <button key={w} className="btn btn--sm" type="button" onClick={() => onPause(w)}>
+                  {w} {w === 1 ? 'неделя' : 'недели'}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </form>
   );
 }

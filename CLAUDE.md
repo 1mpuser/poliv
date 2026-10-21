@@ -47,7 +47,8 @@ cd frontend && API_URL=https://polivalochka.cool:1477 npm run dev   # по ум�
   в сводке отдельно `days_since` (с полива), `last_check_at`/`days_since_check`. Недельная статистика считает
   только поливы. Чек-эндпоинты: `POST /plants/{id}/checks`, `DELETE /checks/{id}`.
 - **Листовая подкормка** — отдельный уход: `feed` (корневая), очередь удобрений и статистика считают только
-  `method=root`; у листовой блок сводки `foliar` и интервал `plants.foliar_interval_days` (`null` — не отслеживать).
+  `method=root`; у листовой блок сводки `foliar` и интервал `plants.foliar_interval_days` (`null` — не отслеживать), своя очередь удобрений (`foliar.next`).
+  Пауза подкормок — `plants.feeding_paused_until` (date): срок обеих не раньше конца паузы.
 - Дни — календарные, в `settings.zone` (env `TZ`, Europe/Moscow). В БД всё `timestamptz`.
 - **Лампы** (`lamps`) — объекты учётки. Растение под лампой — период `plant_lamps` (открытый — не больше одного:
   частичный unique-индекс `uq_plant_lamp_open`, миграция 0004; в моделях его нет — autogenerate не соглашаться удалять,

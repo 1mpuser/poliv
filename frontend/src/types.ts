@@ -25,6 +25,8 @@ export interface PlantFields {
 export interface Plant extends PlantFields {
   id: number;
   added_at: string;
+  /** Пауза подкормок до даты (YYYY-MM-DD, не включая её); меняется кнопкой, не формой */
+  feeding_paused_until: string | null;
 }
 
 export interface FertilizerFields {
@@ -62,9 +64,13 @@ export interface PlantSummary {
     due_date: string | null;
     due_in_days: number | null;
     status: Status;
+    /** Идущая пауза подкормок (действует и на листовую); null — паузы нет */
+    paused_until: string | null;
   };
   /** Листовая подкормка — отдельно от корневой (feed), со своим интервалом растения */
   foliar: {
+    /** Следующее по кругу для листовой (среди удобрений с дозой по листу) */
+    next: Fertilizer | null;
     last_at: string | null;
     last_fertilizer_name: string | null;
     days_since: number | null;

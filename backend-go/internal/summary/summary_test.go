@@ -255,7 +255,7 @@ func TestFeedPlantIntervalNilFallsBackToType(t *testing.T) {
 
 // TestFoliarNoIntervalIsOff — интервал листовой не задан: не отслеживается, срока нет.
 func TestFoliarNoIntervalIsOff(t *testing.T) {
-	s := summary.FoliarStateOf(tp(msk(2026, 9, 15, 9)), nil, 1, msk(2026, 9, 23), mskLoc)
+	s := summary.FoliarStateOf(nil, nil, tp(msk(2026, 9, 15, 9)), nil, 1, msk(2026, 9, 23), mskLoc)
 	if s.Status != "off" || s.DueDate != nil || s.DueInDays != nil || s.DaysSince == nil || *s.DaysSince != 8 {
 		t.Fatalf("got %+v", s)
 	}
@@ -274,7 +274,7 @@ func TestFoliarStatuses(t *testing.T) {
 		{msk(2026, 9, 24), 0, "late"},
 	}
 	for _, c := range cases {
-		s := summary.FoliarStateOf(last, tpi(14), 1, c.now, mskLoc)
+		s := summary.FoliarStateOf(nil, nil, last, tpi(14), 1, c.now, mskLoc)
 		if s.DueDate == nil || !s.DueDate.Equal(mkdate(2026, 9, 24)) || s.DueInDays == nil || *s.DueInDays != c.dueIn || s.Status != c.status {
 			t.Fatalf("%v: got %+v", c.now, s)
 		}
@@ -283,9 +283,87 @@ func TestFoliarStatuses(t *testing.T) {
 
 // TestFoliarNeverDoneIsDueToday — листовой ещё не было, интервал задан: срок сегодня.
 func TestFoliarNeverDoneIsDueToday(t *testing.T) {
-	s := summary.FoliarStateOf(nil, tpi(14), 1, msk(2026, 9, 23), mskLoc)
+	s := summary.FoliarStateOf(nil, nil, nil, tpi(14), 1, msk(2026, 9, 23), mskLoc)
 	if s.DaysSince != nil || s.DueInDays == nil || *s.DueInDays != 0 || s.Status != "late" {
 		t.Fatalf("got %+v", s)
+	}
+}
+
+// TestFoliarRotatesFoliarFertilizers — листовая чередуется по кругу своими записями и только
+// среди удобрений с дозой по листу; корневая очередь на неё не влияет.
+func TestFoliarRotatesFoliarFertilizers(t *testing.T) {
+	a := ft(1, 14, 0)
+	a.FoliarDoseMlPerL = fp(2)
+	b := ft(2, 14, 0) // без дозы по листу — в листовую очередь не попадает
+	c := ft(3, 14, 0)
+	c.FoliarDoseMlPerL = fp(1)
+	types := []summary.Fertilizer{a, b, c}
+	now := msk(2026, 9, 23)
+	if s := summary.FoliarStateOf(types, tpi(1), tp(msk(2026, 9, 10)), tpi(12), 1, now, mskLoc); s.Next == nil || s.Next.ID != 3 {
+		t.Fatalf("after 1: %+v", s.Next)
+	}
+	if s := summary.FoliarStateOf(types, tpi(3), tp(msk(2026, 9, 10)), tpi(12), 1, now, mskLoc); s.Next == nil || s.Next.ID != 1 {
+		t.Fatalf("after 3: %+v", s.Next)
+	}
+	if s := summary.FoliarStateOf(types, nil, nil, tpi(12), 1, now, mskLoc); s.Next == nil || s.Next.ID != 1 {
+		t.Fatalf("first: %+v", s.Next)
+	}
+	// ни у одного нет дозы по листу — чередуем весь набор
+	if s := summary.FoliarStateOf([]summary.Fertilizer{ft(1, 14, 0), ft(2, 14, 0)}, tpi(1), nil, tpi(12), 1, now, mskLoc); s.Next == nil || s.Next.ID != 2 {
+		t.Fatalf("no doses: %+v", s.Next)
+	}
+}
+
+// TestFeedPauseMovesDue — пауза до даты: срок не раньше конца паузы, во время паузы не «пора»,
+// в день окончания — снова «пора», если подкормка уже просрочена.
+func TestFeedPauseMovesDue(t *testing.T) {
+	lomo := ft(1, 14, 0)
+	// последняя 1 сент + 14 = 15 сент — уже просрочено к 23 сент
+	st := summary.FeedStateOf(true, []summary.Fertilizer{lomo}, tp(msk(2026, 9, 1, 9)), tpi(1), "active", 1, msk(2026, 9, 23), mskLoc, nil)
+	if st.Status != "late" {
+		t.Fatalf("before pause %+v", st)
+	}
+	until := mkdate(2026, 10, 7)
+	p := st.Paused(&until, 1, msk(2026, 9, 23), mskLoc)
+	if p.DueDate == nil || !p.DueDate.Equal(until) || *p.DueInDays != 14 || p.Status != "ok" {
+		t.Fatalf("paused %+v", p)
+	}
+	p = st.Paused(&until, 1, msk(2026, 10, 7), mskLoc)
+	if *p.DueInDays != 0 || p.Status != "late" {
+		t.Fatalf("pause ended %+v", p)
+	}
+	// срок и так позже паузы — пауза ничего не меняет
+	late := mkdate(2026, 9, 20)
+	if p := st.Paused(&late, 1, msk(2026, 9, 23), mskLoc); p.Status != "late" || !p.DueDate.Equal(mkdate(2026, 9, 20)) {
+		t.Fatalf("short pause %+v", p)
+	}
+	// off (подкормка выключена) остаётся off
+	off := summary.FeedStateOf(false, []summary.Fertilizer{lomo}, nil, nil, "active", 1, msk(2026, 9, 23), mskLoc, nil)
+	if p := off.Paused(&until, 1, msk(2026, 9, 23), mskLoc); p.Status != "off" || p.DueDate != nil {
+		t.Fatalf("off %+v", p)
+	}
+}
+
+// TestFoliarPause — та же пауза действует и на листовую.
+func TestFoliarPause(t *testing.T) {
+	st := summary.FoliarStateOf(nil, nil, tp(msk(2026, 9, 1)), tpi(12), 1, msk(2026, 9, 23), mskLoc)
+	until := mkdate(2026, 10, 7)
+	if p := st.Paused(&until, 1, msk(2026, 9, 23), mskLoc); p.Status != "ok" || *p.DueInDays != 14 {
+		t.Fatalf("paused %+v", p)
+	}
+}
+
+// TestActivePause — пауза действует до даты (не включая её); прошедшая — nil.
+func TestActivePause(t *testing.T) {
+	until := mkdate(2026, 10, 7)
+	if p := summary.ActivePause(&until, msk(2026, 10, 6, 23), mskLoc); p == nil {
+		t.Fatal("day before end must be paused")
+	}
+	if p := summary.ActivePause(&until, msk(2026, 10, 7, 0, 30), mskLoc); p != nil {
+		t.Fatal("end day is not paused")
+	}
+	if p := summary.ActivePause(nil, msk(2026, 10, 7), mskLoc); p != nil {
+		t.Fatal("nil")
 	}
 }
 
