@@ -7,6 +7,7 @@ import (
 	_ "time/tzdata"
 
 	"poliv/internal/schema"
+	"poliv/internal/summary"
 )
 
 var moscow = func() *time.Location {
@@ -25,55 +26,93 @@ func deliveryDay(now time.Time) string {
 	return local.Format(time.DateOnly)
 }
 
-func digest(plants []schema.PlantSummary, includeFeeding bool) string {
-	var due, feeding []string
+type alertLine struct {
+	text       string
+	feedingKey string
+	reference  string
+}
+
+func digest(plants []schema.PlantSummary, includeFeeding bool, now time.Time, alerted map[string]string) string {
+	var due, feeding []alertLine
 	for _, plant := range plants {
 		name := strings.Join(strings.Fields(plant.Plant.Name), " ")
+		if runes := []rune(name); len(runes) > 120 {
+			name = string(runes[:120]) + "…"
+		}
 		if plant.Water.Status == "late" {
 			reason := "пора проверить грунт"
 			if days := plant.Water.DueInDays; days < 0 {
 				reason = fmt.Sprintf("срок прошёл %d дн. назад", -days)
 			}
-			due = append(due, name+" — "+reason)
+			watering := "Полив пока не записан"
+			if at := plant.Water.LastAt; at != nil {
+				if watered, err := time.Parse(time.RFC3339, *at); err == nil {
+					watering = "Последний полив " + watered.In(moscow).Format("02.01 в 15:04")
+				}
+			}
+			due = append(due, alertLine{text: name + " — " + reason + ". " + watering})
 		}
 		if includeFeeding && plant.Feed.PausedUntil == nil {
-			feeding = appendFeeding(feeding, name, "подкормить", plant.Feed.Status, plant.Feed.DaysSince)
-			feeding = appendFeeding(feeding, name, "подкормить по листу", plant.Foliar.Status, plant.Foliar.DaysSince)
+			if line, ok := feedingAlert(plant.Plant, name, "root", "подкормить", plant.Feed.Status, plant.Feed.LastAt, plant.Feed.DaysSince, now, alerted); ok {
+				feeding = append(feeding, line)
+			}
+			if line, ok := feedingAlert(plant.Plant, name, "foliar", "подкормить по листу", plant.Foliar.Status, plant.Foliar.LastAt, plant.Foliar.DaysSince, now, alerted); ok {
+				feeding = append(feeding, line)
+			}
 		}
 	}
-	var sections []string
-	for _, section := range []struct {
-		title string
-		lines []string
-	}{{"🔴 Проверьте грунт и полейте, если он сухой", due}, {"🌿 Подкормка", feeding}} {
-		if len(section.lines) > 0 {
-			sections = append(sections, section.title+"\n"+strings.Join(section.lines, "\n"))
-		}
-	}
-	if len(sections) == 0 {
+	if len(due) == 0 && len(feeding) == 0 {
 		return ""
 	}
-	message := "🪴 Поливалка\n\n" + strings.Join(sections, "\n\n")
-	// Запас до ограничения Telegram в 4096 символов, включая символы вне BMP.
-	if runes := []rune(message); len(runes) > 1900 {
-		return string(runes[:1900]) + "…\nПолный список — на портале."
+	var message strings.Builder
+	message.WriteString("🪴 Поливалка")
+	const overflow = "\n… Остальные растения — на портале."
+	for _, section := range []struct {
+		title string
+		lines []alertLine
+	}{{"🔴 Проверьте грунт и полейте, если он сухой", due}, {"🌿 Пора подкормить", feeding}} {
+		if len(section.lines) == 0 {
+			continue
+		}
+		title := "\n\n" + section.title
+		for _, line := range section.lines {
+			if message.Len()+len(title)+1+len(line.text)+len(overflow) > 4000 {
+				message.WriteString(overflow)
+				return message.String()
+			}
+			message.WriteString(title)
+			title = ""
+			message.WriteByte('\n')
+			message.WriteString(line.text)
+			if line.feedingKey != "" && alerted != nil {
+				alerted[line.feedingKey] = line.reference
+			}
+		}
 	}
-	return message
+	return message.String()
 }
 
-func appendFeeding(lines []string, name, action, status string, days *int) []string {
-	if status == "off" || status == "" {
-		return lines
+func feedingAlert(plant schema.PlantOut, name, method, action, status string, lastAt *string, days *int, now time.Time, alerted map[string]string) (alertLine, bool) {
+	if status != "late" {
+		return alertLine{}, false
 	}
-	if status == "late" {
-		detail := "записей о подкормке нет"
-		if days != nil {
-			detail = fmt.Sprintf("последняя подкормка %d дн. назад", *days)
+	reference := ""
+	detail := "записей о подкормке нет"
+	if days != nil && lastAt != nil {
+		if *days < 7 {
+			return alertLine{}, false
 		}
-		return append(lines, fmt.Sprintf("%s — пора %s (%s)", name, action, detail))
+		reference = *lastAt
+		detail = fmt.Sprintf("последняя подкормка %d дн. назад", *days)
+	} else {
+		added, err := time.Parse(time.RFC3339, plant.AddedAt)
+		if err != nil || summary.DateDiff(summary.LocalDate(now, moscow), summary.LocalDate(added, moscow)) < 7 {
+			return alertLine{}, false
+		}
 	}
-	if days != nil && *days >= 7 {
-		return append(lines, fmt.Sprintf("%s — %s по графику, с прошлой подкормки %d дн.", name, action, *days))
+	key := fmt.Sprintf("%d:%s", plant.ID, method)
+	if previous, ok := alerted[key]; ok && previous == reference {
+		return alertLine{}, false
 	}
-	return lines
+	return alertLine{text: fmt.Sprintf("%s — пора %s (%s)", name, action, detail), feedingKey: key, reference: reference}, true
 }

@@ -216,18 +216,19 @@ func (s *Service) deliver(ctx context.Context, userID int, day string, now time.
 	var encrypted string
 	var chat int64
 	var includeFeeding bool
-	err = tx.QueryRow(ctx, `SELECT t.token, t.chat_id, t.include_feeding
+	var alerted map[string]string
+	err = tx.QueryRow(ctx, `SELECT t.token, t.chat_id, t.include_feeding, t.alerted_feedings
 		FROM telegram_notifications t JOIN users u ON u.id=t.user_id
 		WHERE t.user_id=$1 AND u.blocked_at IS NULL AND t.chat_id IS NOT NULL
 		AND (t.last_digest_date IS NULL OR t.last_digest_date < $2::text::date)
-		FOR UPDATE OF t SKIP LOCKED`, userID, day).Scan(&encrypted, &chat, &includeFeeding)
+		FOR UPDATE OF t SKIP LOCKED`, userID, day).Scan(&encrypted, &chat, &includeFeeding, &alerted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return ErrStorage
 	}
-	if message := digest(summaries, includeFeeding); message != "" {
+	if message := digest(summaries, includeFeeding, now, alerted); message != "" {
 		token, err := secretbox.Decrypt(encrypted, s.secret)
 		if err != nil {
 			return ErrStorage
@@ -240,7 +241,7 @@ func (s *Service) deliver(ctx context.Context, userID int, day string, now time.
 	// сохраняем дату даже при остановке сервера.
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if _, err := tx.Exec(saveCtx, `UPDATE telegram_notifications SET last_digest_date=$1::text::date WHERE user_id=$2`, day, userID); err != nil {
+	if _, err := tx.Exec(saveCtx, `UPDATE telegram_notifications SET last_digest_date=$1::text::date, alerted_feedings=$2::jsonb WHERE user_id=$3`, day, alerted, userID); err != nil {
 		return ErrStorage
 	}
 	if err := tx.Commit(saveCtx); err != nil {

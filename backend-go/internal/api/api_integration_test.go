@@ -1859,3 +1859,27 @@ func TestTelegramSettingsIsolation(t *testing.T) {
 		t.Fatalf("owner account: %d %v", status, ownerState)
 	}
 }
+
+func TestTelegramSilentDayWithPostgres(t *testing.T) {
+	requireDB(t)
+	userID, _ := makeUser(t, adminToken(t), "telegram-quiet@example.com", "")
+	ctx := context.Background()
+	// A token that cannot be decrypted proves the silent path never tries to send.
+	_, err := testPool.Exec(ctx, `INSERT INTO telegram_notifications
+		(user_id, bot_id, bot_username, token, chat_id) VALUES ($1, 123, 'quiet_poliv_bot', 'invalid-fixture', 456)`, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	if err := testSrv.Telegram.Tick(ctx, at); err != nil {
+		t.Fatal(err)
+	}
+	var day string
+	var feedingEnabled bool
+	var alerted map[string]string
+	err = testPool.QueryRow(ctx, `SELECT last_digest_date::text, include_feeding, alerted_feedings
+		FROM telegram_notifications WHERE user_id=$1`, userID).Scan(&day, &feedingEnabled, &alerted)
+	if err != nil || day != "2026-11-28" || !feedingEnabled || len(alerted) != 0 {
+		t.Fatalf("quiet day: %q, feeding: %t, alerts: %v, err: %v", day, feedingEnabled, alerted, err)
+	}
+}

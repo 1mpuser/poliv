@@ -44,7 +44,7 @@ export function TelegramSettings() {
                   setState({ ...state, include_feeding: enabled });
                 });
               }}
-            />{' '}Включить подкормки в сводку
+            />{' '}Напоминать, если пора подкормить и прошло семь дней
           </label>
           <div className="btn-row">
             <button className="btn btn--sm" type="button" disabled={busy} onClick={() => void run(async () => {
