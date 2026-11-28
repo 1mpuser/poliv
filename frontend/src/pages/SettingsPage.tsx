@@ -1,3 +1,4 @@
+import { TelegramSettings } from '../components/TelegramSettings';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api } from '../api';
@@ -220,6 +221,9 @@ export function SettingsPage({ onLogout }: { onLogout: () => void }) {
                 )}
               </Field>
             </div>
+
+            <h2 className="section__title" style={{ marginTop: 28 }}>Telegram</h2>
+            <TelegramSettings />
 
             <h2 className="section__title" style={{ marginTop: 28 }}>Удобрения</h2>
             <FertilizerList />

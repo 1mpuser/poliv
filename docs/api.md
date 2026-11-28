@@ -103,3 +103,16 @@ interval_days, due_date, due_in_days, status}`; `feed` (корневая) и н�
 | GET / POST | `/fertilizers` | Имя уникально в пределах учётки (409) |
 | GET / PATCH / DELETE | `/fertilizers/{id}` | Удаление не стирает историю подкормок |
 | GET / PATCH | `/settings` | `{current_season: active\|dormant, notify_days_ahead: 0–14, location_name, latitude, longitude}` |
+
+### Уведомления в Telegram
+
+Все операции требуют авторизации и действуют в рамках текущей учётной записи.
+
+- `GET /api/settings/telegram` возвращает имя бота, состояние подключения,
+  настройку подкормок и действующую ссылку привязки, если она есть.
+- `PUT /api/settings/telegram` принимает `{"token":"…"}`, проверяет токен
+  и создаёт ссылку на личный чат. Токен хранится зашифрованным.
+- `POST /api/settings/telegram/connect` подтверждает привязку после команды «Старт».
+- `PATCH /api/settings/telegram` принимает `{"include_feeding":true}`.
+- `POST /api/settings/telegram/test` отправляет проверочное сообщение.
+- `DELETE /api/settings/telegram` отключает уведомления и удаляет токен.

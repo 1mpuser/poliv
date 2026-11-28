@@ -76,6 +76,11 @@ func runServer() {
 
 	// фоновые задачи: шаг ламп раз в минуту, свет по городу раз в 30 минут
 	go background(ctx, dbConn, srv)
+	telegramDone := make(chan struct{})
+	go func() {
+		defer close(telegramDone)
+		srv.Telegram.Run(ctx)
+	}()
 
 	go func() {
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -89,6 +94,10 @@ func runServer() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(shutdownCtx)
+	select {
+	case <-telegramDone:
+	case <-shutdownCtx.Done():
+	}
 }
 
 func background(ctx context.Context, dbConn *db.DB, srv *api.Server) {

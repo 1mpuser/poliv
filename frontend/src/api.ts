@@ -79,7 +79,21 @@ const post = <T>(path: string, body?: unknown) => request<T>('POST', path, body 
 const patch = <T>(path: string, body: unknown) => request<T>('PATCH', path, body);
 const del = (path: string) => request<void>('DELETE', path);
 
+export interface TelegramSettingsState {
+  bot_username?: string;
+  link?: string;
+  connected: boolean;
+  include_feeding: boolean;
+}
+
 export const api = {
+  telegramSettings: () => get<TelegramSettingsState>('/settings/telegram'),
+  configureTelegram: (token: string) => request<TelegramSettingsState>('PUT', '/settings/telegram', { token }),
+  connectTelegram: () => post<TelegramSettingsState>('/settings/telegram/connect'),
+  setTelegramFeeding: (include_feeding: boolean) => patch<void>('/settings/telegram', { include_feeding }),
+  disconnectTelegram: () => del('/settings/telegram'),
+  testTelegram: () => post<void>('/settings/telegram/test'),
+
   async login(email: string, password: string) {
     const res = await fetch('/api/auth/token', {
       method: 'POST',

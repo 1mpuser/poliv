@@ -14,7 +14,6 @@ import (
 	"poliv/internal/render"
 	"poliv/internal/schema"
 	"poliv/internal/summary"
-	"poliv/internal/users"
 )
 
 func (s *Server) ownedPlant(ctx context.Context, plantID, userID int) (*models.Plant, error) {
@@ -267,30 +266,10 @@ func (s *Server) deletePlant(w http.ResponseWriter, r *http.Request, user *model
 }
 
 func (s *Server) allSummaries(w http.ResponseWriter, r *http.Request, user *models.User) {
-	ids, err := s.Plants.PlantsByUser(r.Context(), user.ID)
+	out, err := s.Plants.SummariesForUser(r.Context(), user.ID, time.Now().UTC())
 	if err != nil {
 		writeDetail(w, http.StatusInternalServerError, err.Error())
 		return
-	}
-	settings, err := getUserSettingsFor(r.Context(), s, user.ID)
-	if err != nil {
-		writeDetail(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	now := time.Now().UTC()
-	daylight, err := s.currentDaylight(r.Context(), user.ID)
-	if err != nil {
-		writeDetail(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	out := make([]schema.PlantSummary, 0, len(ids))
-	for i := range ids {
-		ss, err := s.Plants.BuildOne(r.Context(), &ids[i], settings, now, daylight)
-		if err != nil {
-			writeDetail(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		out = append(out, *ss)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -441,7 +420,7 @@ func plantToSchema(p *models.Plant, zone *time.Location) *schema.PlantOut {
 			WaterIntervalDays: p.WaterIntervalDays, FertilizingEnabled: p.FertilizingEnabled,
 			FertilizingIntervalDays: p.FertilizingIntervalDays, FoliarIntervalDays: p.FoliarIntervalDays,
 			FeedingPausedUntil: render.OptDate(p.FeedingPausedUntil),
-			LightTargetHours: render.F(p.LightTargetHours), RepotCheckMonths: p.RepotCheckIntervalMonths,
+			LightTargetHours:   render.F(p.LightTargetHours), RepotCheckMonths: p.RepotCheckIntervalMonths,
 		},
 		ID: p.ID, AddedAt: render.Time(p.AddedAt, zone),
 		FertilizerIDs: []int{},
@@ -475,10 +454,6 @@ func (s *Server) replacePlantFertilizers(ctx context.Context, plantID int, ids [
 		}
 	}
 	return tx.Commit(ctx)
-}
-
-func getUserSettingsFor(ctx context.Context, s *Server, userID int) (*models.UserSettings, error) {
-	return users.GetUserSettings(ctx, s.Pool, userID)
 }
 
 func (s *Server) currentDaylight(ctx context.Context, userID int) (*models.DaylightDay, error) {

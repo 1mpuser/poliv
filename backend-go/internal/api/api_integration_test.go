@@ -1821,3 +1821,41 @@ func TestWeeklySunshineIncludesToday(t *testing.T) {
 	}
 }
 
+
+func TestTelegramSettingsIsolation(t *testing.T) {
+	requireDB(t)
+	owner := adminToken(t)
+	_, other := makeUser(t, owner, "telegram-other@example.com", "")
+	_, err := testPool.Exec(context.Background(), `INSERT INTO telegram_notifications
+		(user_id, bot_id, bot_username, token, chat_id) VALUES (1, 123, 'test_poliv_bot', 'encrypted-fixture', 456)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const endpoint = "/api/settings/telegram"
+	for _, tc := range []struct {
+		method, path, auth string
+		body any
+		want int
+	}{
+		{"GET", endpoint, "", nil, 401},
+		{"POST", endpoint+"/test", other, nil, 400},
+		{"PATCH", endpoint, other, map[string]bool{"include_feeding": true}, 400},
+		{"DELETE", endpoint, other, nil, 204},
+		{"PATCH", endpoint, owner, map[string]bool{"include_feeding": true}, 204},
+	} {
+		resp := req(t, tc.method, tc.path, tc.body, tc.auth)
+		resp.Body.Close()
+		if resp.StatusCode != tc.want {
+			t.Fatalf("%s %s = %d, want %d", tc.method, tc.path, resp.StatusCode, tc.want)
+		}
+	}
+	var otherState, ownerState map[string]any
+	if status := getJSON(t, endpoint, other, &otherState); status != 200 || otherState["connected"] != false {
+		t.Fatalf("other account: %d %v", status, otherState)
+	}
+	if status := getJSON(t, endpoint, owner, &ownerState); status != 200 ||
+		ownerState["connected"] != true || ownerState["include_feeding"] != true ||
+		ownerState["bot_username"] != "test_poliv_bot" || len(ownerState) != 3 {
+		t.Fatalf("owner account: %d %v", status, ownerState)
+	}
+}

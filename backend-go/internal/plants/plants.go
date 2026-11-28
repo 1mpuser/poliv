@@ -156,6 +156,30 @@ func toSummaryFerts(fts []models.FertilizerType) []summary.Fertilizer {
 	return out
 }
 
+func (s *Service) SummariesForUser(ctx context.Context, userID int, now time.Time) ([]schema.PlantSummary, error) {
+	plants, err := s.PlantsByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := users.GetUserSettings(ctx, s.Pool, userID)
+	if err != nil {
+		return nil, err
+	}
+	daylight, err := s.CurrentDaylight(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]schema.PlantSummary, 0, len(plants))
+	for i := range plants {
+		summary, err := s.BuildOne(ctx, &plants[i], settings, now, daylight)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *summary)
+	}
+	return out, nil
+}
+
 // BuildSummary — сводка одного растения.
 func (s *Service) BuildSummary(ctx context.Context, plantID, userID int) (*schema.PlantSummary, error) {
 	plant, err := s.GetPlant(ctx, plantID)

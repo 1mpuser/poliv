@@ -14,6 +14,7 @@ import (
 	"poliv/internal/lamps"
 	"poliv/internal/models"
 	"poliv/internal/plants"
+	"poliv/internal/telegram"
 	"poliv/internal/users"
 )
 
@@ -24,8 +25,9 @@ type Server struct {
 	ExpireDays int
 	DB         *db.DB
 
-	Lamps  *lamps.Service
-	Plants *plants.Service
+	Lamps    *lamps.Service
+	Plants   *plants.Service
+	Telegram *telegram.Service
 }
 
 func New(pool *pgxpool.Pool, zone *time.Location, secret string, expireDays int) *Server {
@@ -34,7 +36,7 @@ func New(pool *pgxpool.Pool, zone *time.Location, secret string, expireDays int)
 	plantSvc := plants.New(pool, zone, lampSvc)
 	return &Server{
 		Pool: pool, Zone: zone, Secret: secret, ExpireDays: expireDays,
-		DB: &t, Lamps: lampSvc, Plants: plantSvc,
+		DB: &t, Lamps: lampSvc, Plants: plantSvc, Telegram: telegram.New(pool, plantSvc, secret),
 	}
 }
 
@@ -126,6 +128,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/settings", s.wrap(s.readSettings))
 	mux.HandleFunc("PATCH /api/settings", s.wrap(s.updateSettings))
 	mux.HandleFunc("PUT /api/settings/yandex-token", s.wrap(s.setYandexToken))
+
+	mux.HandleFunc("GET /api/settings/telegram", s.wrap(s.telegramSettings))
+	mux.HandleFunc("PUT /api/settings/telegram", s.wrap(s.configureTelegram))
+	mux.HandleFunc("PATCH /api/settings/telegram", s.wrap(s.updateTelegram))
+	mux.HandleFunc("DELETE /api/settings/telegram", s.wrap(s.disconnectTelegram))
+	mux.HandleFunc("POST /api/settings/telegram/connect", s.wrap(s.connectTelegram))
+	mux.HandleFunc("POST /api/settings/telegram/test", s.wrap(s.testTelegram))
 
 	return mux
 }
