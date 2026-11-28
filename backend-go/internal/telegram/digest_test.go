@@ -17,13 +17,13 @@ func TestDigestUsesPortalStatuses(t *testing.T) {
 		{Plant: schema.PlantOut{PlantFields: schema.PlantFields{Name: "Папоротник"}}, Feed: schema.FeedSummary{Enabled: true, Status: "late", DaysSince: &week, PausedUntil: &paused}},
 	}
 	message := digest(plants, true)
-	for _, want := range []string{"Лайм — срок прошёл 3 дн. назад", "Лимон — проверка через 1 дн.", "Лимон — пора подкормить (последняя подкормка 7 дн. назад)"} {
+	for _, want := range []string{"Лайм — срок прошёл 3 дн. назад", "Лимон — пора подкормить (последняя подкормка 7 дн. назад)"} {
 		if !strings.Contains(message, want) {
 			t.Errorf("missing %q in %q", want, message)
 		}
 	}
-	if strings.Contains(message, "Папоротник") || strings.Contains(digest(plants, false), "подкорм") {
-		t.Fatal("unexpected feeding reminder")
+	if strings.Contains(message, "Папоротник") || strings.Contains(message, "проверка через") || strings.Contains(digest(plants, false), "подкорм") {
+		t.Fatal("unexpected yellow or feeding reminder")
 	}
 }
 
@@ -41,5 +41,15 @@ func TestDeliveryDayUsesMoscowNoon(t *testing.T) {
 		if got := deliveryDay(at); got != tc.want {
 			t.Errorf("deliveryDay(%s) = %q, want %q", tc.at, got, tc.want)
 		}
+	}
+}
+
+func TestDigestIsSilentWithoutUrgentPlants(t *testing.T) {
+	plants := []schema.PlantSummary{
+		{Water: schema.WaterSummary{Status: "soon", DueInDays: 1}},
+		{Water: schema.WaterSummary{Status: "ok", DueInDays: 3}},
+	}
+	if got := digest(plants, false); got != "" {
+		t.Fatalf("digest = %q, want silence", got)
 	}
 }

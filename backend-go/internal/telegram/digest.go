@@ -26,18 +26,15 @@ func deliveryDay(now time.Time) string {
 }
 
 func digest(plants []schema.PlantSummary, includeFeeding bool) string {
-	var due, upcoming, feeding []string
+	var due, feeding []string
 	for _, plant := range plants {
 		name := strings.Join(strings.Fields(plant.Plant.Name), " ")
-		switch plant.Water.Status {
-		case "late":
+		if plant.Water.Status == "late" {
 			reason := "пора проверить грунт"
 			if days := plant.Water.DueInDays; days < 0 {
 				reason = fmt.Sprintf("срок прошёл %d дн. назад", -days)
 			}
 			due = append(due, name+" — "+reason)
-		case "soon":
-			upcoming = append(upcoming, fmt.Sprintf("%s — проверка через %d дн.", name, plant.Water.DueInDays))
 		}
 		if includeFeeding && plant.Feed.PausedUntil == nil {
 			feeding = appendFeeding(feeding, name, "подкормить", plant.Feed.Status, plant.Feed.DaysSince)
@@ -48,13 +45,13 @@ func digest(plants []schema.PlantSummary, includeFeeding bool) string {
 	for _, section := range []struct {
 		title string
 		lines []string
-	}{{"🔴 Проверьте грунт и полейте, если он сухой", due}, {"🟡 Скоро проверить грунт", upcoming}, {"🌿 Подкормка", feeding}} {
+	}{{"🔴 Проверьте грунт и полейте, если он сухой", due}, {"🌿 Подкормка", feeding}} {
 		if len(section.lines) > 0 {
 			sections = append(sections, section.title+"\n"+strings.Join(section.lines, "\n"))
 		}
 	}
 	if len(sections) == 0 {
-		return "🪴 Поливалка\nСегодня срочных и ближайших напоминаний нет."
+		return ""
 	}
 	message := "🪴 Поливалка\n\n" + strings.Join(sections, "\n\n")
 	// Запас до ограничения Telegram в 4096 символов, включая символы вне BMP.

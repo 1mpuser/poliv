@@ -28,7 +28,7 @@ export function TelegramSettings() {
 
   return (
     <div className="form-group">
-      <p className="field__hint">Ежедневная сводка в 12:00 по Москве.</p>
+      <p className="field__hint">В 12:00 по Москве бот напомнит о проверке грунта у растений в красной зоне.</p>
       {state?.connected ? (
         <>
           <p>Подключён бот @{state.bot_username}</p>

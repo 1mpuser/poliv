@@ -163,7 +163,7 @@ func (s *Service) Test(ctx context.Context, userID int) error {
 	if err != nil {
 		return ErrStorage
 	}
-	return s.client.send(ctx, token, chat, "🪴 Поливалка подключена. Ежедневная сводка приходит в 12:00 МСК.")
+	return s.client.send(ctx, token, chat, "🪴 Поливалка подключена. В 12:00 МСК напомню, если пора проверить грунт.")
 }
 
 func (s *Service) Run(ctx context.Context) {
@@ -227,14 +227,17 @@ func (s *Service) deliver(ctx context.Context, userID int, day string, now time.
 	if err != nil {
 		return ErrStorage
 	}
-	token, err := secretbox.Decrypt(encrypted, s.secret)
-	if err != nil {
-		return ErrStorage
+	if message := digest(summaries, includeFeeding); message != "" {
+		token, err := secretbox.Decrypt(encrypted, s.secret)
+		if err != nil {
+			return ErrStorage
+		}
+		if err := s.client.send(ctx, token, chat, message); err != nil {
+			return err
+		}
 	}
-	if err := s.client.send(ctx, token, chat, digest(summaries, includeFeeding)); err != nil {
-		return err
-	}
-	// Telegram уже принял сообщение. Даже при остановке сервера сохраняем дату.
+	// Отмечаем и дни без напоминаний. Если Telegram уже принял сообщение,
+	// сохраняем дату даже при остановке сервера.
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if _, err := tx.Exec(saveCtx, `UPDATE telegram_notifications SET last_digest_date=$1::text::date WHERE user_id=$2`, day, userID); err != nil {
