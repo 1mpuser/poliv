@@ -163,7 +163,7 @@ func (s *Service) Test(ctx context.Context, userID int) error {
 	if err != nil {
 		return ErrStorage
 	}
-	return s.client.send(ctx, token, chat, "🪴 Поливалка подключена. В 12:00 МСК напомню, если пора проверить грунт.")
+	return s.client.send(ctx, token, chat, "🪴 Поливалочка подключена. В 12:00 МСК напомню, если пора проверить грунт.")
 }
 
 func (s *Service) Run(ctx context.Context) {

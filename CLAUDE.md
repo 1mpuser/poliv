@@ -1,4 +1,4 @@
-# Поливалка — заметки для Claude
+# Поливалочка — заметки для Claude
 
 Self-hosted трекер ухода за растениями: Go (backend-go) + Postgres + React SPA за Caddy, всё в Docker Compose.
 Документация — `docs/` (начинать с `docs/workflow.md`; решения и их причины — `docs/decisions.md`).

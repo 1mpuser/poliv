@@ -94,7 +94,7 @@ else
   # >> сохраняет inode: файл примонтирован в контейнер bind-mount'ом
   cat >> "$EDGE_CADDYFILE" <<CADDY
 
-# poliv:begin — Поливалка (/opt/poliv), добавлено deploy-server.sh
+# poliv:begin — Поливалочка (/opt/poliv), добавлено deploy-server.sh
 $DOMAIN {
 	import tls_alpn_only
 	encode zstd gzip

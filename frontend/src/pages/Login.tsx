@@ -26,7 +26,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
         }}
       >
         <img className="logo" src="/icon.svg" alt="" />
-        <h1>Поливалка</h1>
+        <h1>Поливалочка</h1>
         <p className="login__about">
           Личный трекер ухода за растениями: полив, подкормки, досветка. Закрытый сервис —
           учётки выдаёт администратор, регистрации нет.

@@ -16,7 +16,7 @@ interface Issued {
 /** Выданные почта и пароль — показываются один раз, до закрытия */
 function IssuedCredentials({ issued, onClose }: { issued: Issued; onClose: () => void }) {
   const toast = useToast();
-  const text = `Поливалка: ${location.origin}\nПочта: ${issued.email}\nПароль: ${issued.password}`;
+  const text = `Поливалочка: ${location.origin}\nПочта: ${issued.email}\nПароль: ${issued.password}`;
   return (
     <div className="creds" role="status">
       <b>{issued.title}</b>

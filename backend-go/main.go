@@ -88,7 +88,7 @@ func runServer() {
 			stop()
 		}
 	}()
-	fmt.Println("Поливалка API запущена на :8000")
+	fmt.Println("Поливалочка API запущена на :8000")
 
 	<-ctx.Done()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

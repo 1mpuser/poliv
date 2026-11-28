@@ -65,7 +65,7 @@ func digest(plants []schema.PlantSummary, includeFeeding bool, now time.Time, al
 		return ""
 	}
 	var message strings.Builder
-	message.WriteString("🪴 Поливалка")
+	message.WriteString("🪴 Поливалочка")
 	const overflow = "\n… Остальные растения — на портале."
 	for _, section := range []struct {
 		title string

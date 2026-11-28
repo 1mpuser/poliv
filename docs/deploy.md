@@ -22,7 +22,7 @@
   маркерами `# poliv:begin` / `# poliv:end`.
 - **VPN**: порт **80** держит acme.sh (сертификат VPN в standalone-режиме), **UDP 443** редиректится
   в hysteria (8443), 10443 — VLESS xhttp. Ни один из них не публиковать и не занимать.
-- `poliv-web` подключён к сети `tracker_default`. Поэтому сервисы поливалки **не должны**
+- `poliv-web` подключён к сети `tracker_default`. Поэтому сервисы поливалочки **не должны**
   называться `frontend`/`backend`/`caddy`/`postgres` — Docker DNS начнёт отдавать трекеру наш
   контейнер. Отсюда `poliv-web` и алиас `poliv-api`.
 
@@ -73,7 +73,7 @@ git checkout <коммит> && bash deploy/deploy-server.sh && git checkout mast
 ssh root@213.108.23.47 'cd /opt/poliv && ls -1t /var/backups/poliv/db/predeploy-*.dump | head -1'
 ```
 
-Убрать поливалку из Caddy трекера: удалить строки между `# poliv:begin` и `# poliv:end` в
+Убрать поливалочку из Caddy трекера: удалить строки между `# poliv:begin` и `# poliv:end` в
 `/opt/tracker/caddy/Caddyfile.prod` **с сохранением файла на месте** (не `sed -i`, который меняет inode
 bind-mount'а — править через `cat бэкап > файл` или редактор, пишущий в тот же файл), затем
 `docker exec tracker-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile`.
@@ -110,7 +110,7 @@ curl -s --resolve polivalochka.ru:443:213.108.23.47 https://polivalochka.ru/api/
 | Симптом | Причина / что делать |
 |---|---|
 | 502 от polivalochka.ru | `poliv-web` не в сети трекера или не запущен: `$H "$C ps"`, `docker network inspect tracker_default` |
-| Трекер иногда отдаёт страницы поливалки | Сервис с именем `frontend`/`backend` попал в `tracker_default` — переименовать |
+| Трекер иногда отдаёт страницы поливалочки | Сервис с именем `frontend`/`backend` попал в `tracker_default` — переименовать |
 | Нет сертификата | DNS не указывает на сервер. Caddy повторяет сам; ускорить — `caddy reload --force` |
 | С мака домен «не существует», а с сервера резолвится | sing-box TUN перехватывает DNS — проверять через DoH или `--resolve` |
 | `git pull` в деплое трекера падает на `Caddyfile.prod` | Наш блок — локальная правка в его репо: `git stash && git pull && git stash pop` |

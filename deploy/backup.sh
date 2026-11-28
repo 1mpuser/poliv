@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ежедневный дамп БД поливалки (cron на сервере). Хранится 14 дней.
+# Ежедневный дамп БД поливалочки (cron на сервере). Хранится 14 дней.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEST=/var/backups/poliv/db
