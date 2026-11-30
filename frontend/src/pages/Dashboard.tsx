@@ -15,7 +15,7 @@ function todo(list: PlantSummary[]): { status: Status; text: string } {
   for (const s of list) {
     const parts: string[] = [];
     if (s.water.status === 'late') parts.push('пора проверить грунт');
-    else if (s.water.status === 'soon') parts.push('скоро проверка грунта');
+    else if (s.water.status === 'soon') parts.push(s.water.due_in_days === 0 ? 'сегодня проверить грунт' : 'скоро проверка грунта');
     if (s.feed.status === 'late') parts.push('пора подкормить');
     else if (s.feed.status === 'soon') parts.push('скоро подкормка');
     // старый ответ без foliar — не падаем

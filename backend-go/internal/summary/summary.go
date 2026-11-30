@@ -106,7 +106,11 @@ func WaterStateOf(lastWatered, lastChecked *time.Time, intervalDays, ahead int, 
 		touch = *daysCheck
 	}
 	dueIn := intervalDays - touch
-	return WaterState{daysWater, daysCheck, dueIn, StatusFor(dueIn, ahead)}
+	status := StatusFor(dueIn, ahead)
+	if dueIn == 0 {
+		status = "soon"
+	}
+	return WaterState{daysWater, daysCheck, dueIn, status}
 }
 
 // ---------- подкормка ----------

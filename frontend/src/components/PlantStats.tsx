@@ -72,7 +72,7 @@ export function PlantStats({ s, detailed }: { s: PlantSummary; detailed?: boolea
             ? `${soilLabel}, норма ${water.interval_days} д`
             : soilLabel
         }
-        flag={FLAG[water.status]}
+        flag={water.status === 'soon' && water.due_in_days === 0 ? 'сегодня' : FLAG[water.status]}
       />
       <Tile icon="feed" kind="feed" status={feed.status} value={feedValue} unit={feedUnit} label={feedLabel} flag={FLAG[feed.status]} />
       <Tile

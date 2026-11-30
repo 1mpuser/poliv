@@ -97,11 +97,21 @@ func TestWaterCountsCalendarDays(t *testing.T) {
 
 func TestWaterSoonAndLate(t *testing.T) {
 	now := msk(2026, 9, 23, 12)
-	if summary.WaterStateOf(tp(msk(2026, 9, 20, 9)), nil, 4, 1, now, mskLoc).Status != "soon" {
-		t.Fatal("expected soon")
-	}
-	if summary.WaterStateOf(tp(msk(2026, 9, 19, 9)), nil, 4, 1, now, mskLoc).Status != "late" {
-		t.Fatal("expected late")
+	for _, tc := range []struct {
+		daysSince, ahead, dueIn int
+		status                 string
+	}{
+		{1, 0, 1, "ok"},
+		{1, 1, 1, "soon"},
+		{2, 0, 0, "soon"},
+		{2, 1, 0, "soon"},
+		{3, 1, -1, "late"},
+	} {
+		checked := now.AddDate(0, 0, -tc.daysSince)
+		s := summary.WaterStateOf(nil, &checked, 2, tc.ahead, now, mskLoc)
+		if s.DueInDays != tc.dueIn || s.Status != tc.status {
+			t.Errorf("%d days since check, %d days ahead: got (%d, %q), want (%d, %q)", tc.daysSince, tc.ahead, s.DueInDays, s.Status, tc.dueIn, tc.status)
+		}
 	}
 }
 
