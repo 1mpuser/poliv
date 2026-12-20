@@ -51,19 +51,26 @@ const ICON: Record<EventType, IconName> = {
   repot: 'repot',
 };
 
-/** Лента всех событий растения с фильтром по типу и диапазону дат. version — повод перезапросить. */
+/** Сколько событий показывать сразу и сколько добавлять по нажатию «Показать ещё». */
+const PAGE = 20;
+const MORE = 50;
+
+/** Лента событий растения с фильтром по типу и диапазону дат. version — повод перезапросить. */
 export function History({ plantId, version }: { plantId: number; version: number }) {
   const [filter, setFilter] = useState<EventType | 'all'>('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [limit, setLimit] = useState(PAGE);
   const { data: events, error } = useAsync(
     () => api.history(plantId, { types: filter === 'all' ? undefined : [filter], from, to }),
     [plantId, filter, from, to, version],
   );
 
+  const all = events ?? [];
+  const shown = all.slice(0, limit);
   const items: React.ReactNode[] = [];
   let lastDay = '';
-  for (const e of events ?? []) {
+  for (const e of shown) {
     const d = new Date(e.at);
     const day = d.toDateString();
     if (day !== lastDay) {
@@ -88,19 +95,19 @@ export function History({ plantId, version }: { plantId: number; version: number
       <h2 className="section__title">История</h2>
       <div className="chips" role="toolbar" aria-label="Фильтр событий">
         {FILTERS.map((f) => (
-          <button key={f.value} className="chip" type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
+          <button key={f.value} className="chip" type="button" aria-pressed={filter === f.value} onClick={() => { setFilter(f.value); setLimit(PAGE); }}>
             {f.label}
           </button>
         ))}
       </div>
       <div className="date-range">
         <label>С
-          <input className="input" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+          <input className="input" type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setLimit(PAGE); }} />
         </label>
         <label>По
-          <input className="input" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+          <input className="input" type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setLimit(PAGE); }} />
         </label>
-        <button className="btn btn--sm btn--ghost" type="button" disabled={!from && !to} onClick={() => { setFrom(''); setTo(''); }}>
+        <button className="btn btn--sm btn--ghost" type="button" disabled={!from && !to} onClick={() => { setFrom(''); setTo(''); setLimit(PAGE); }}>
           Сбросить
         </button>
       </div>
@@ -108,6 +115,14 @@ export function History({ plantId, version }: { plantId: number; version: number
         {error && <p className="form-error">{error}</p>}
         {events && events.length === 0 && <p className="empty">Событий нет</p>}
         <ol className="timeline">{items}</ol>
+        {all.length > shown.length && (
+          <p className="timeline__more">
+            <span className="timeline__count">Показано {shown.length} из {all.length}</span>
+            <button className="btn btn--sm" type="button" onClick={() => setLimit((n) => n + MORE)}>
+              Показать ещё
+            </button>
+          </p>
+        )}
       </div>
     </section>
   );

@@ -323,6 +323,8 @@ svg.i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor;
 .tl-title { font-weight: 600; }
 .tl-note { font-size: 14px; color: var(--ink-2); }
 .tl-time { font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.timeline__more { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 16px 0 0; padding-top: 16px; border-top: 1px solid var(--line); }
+.timeline__count { font-size: 14px; color: var(--ink-2); }
 
 /* ---------- Настройки ---------- */
 .segmented {
