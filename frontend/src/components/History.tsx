@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { dayLabel, fmtHours, fmtNumber, fmtTime } from '../format';
+import { dayLabel, fmtHours, fmtNumber, fmtTime, isoDay } from '../format';
 import type { EventType, HistoryEvent } from '../types';
 import { useAsync } from '../useAsync';
 import { DateField } from './DateField';
@@ -69,6 +69,8 @@ export function History({ plantId, version }: { plantId: number; version: number
 
   const all = events ?? [];
   const shown = all.slice(0, limit);
+  const today = isoDay(new Date());
+  const fromMax = to && to < today ? to : today;
   const items: React.ReactNode[] = [];
   let lastDay = '';
   for (const e of shown) {
@@ -103,11 +105,11 @@ export function History({ plantId, version }: { plantId: number; version: number
       </div>
       <div className="date-range">
         <DateField
-          label="С" title="Начало периода" value={from} max={to || undefined}
+          label="С" title="Начало периода" value={from} max={fromMax}
           onChange={(v) => { setFrom(v); setLimit(PAGE); }}
         />
         <DateField
-          label="По" title="Конец периода" value={to} min={from || undefined}
+          label="По" title="Конец периода" value={to} min={from || undefined} max={today}
           onChange={(v) => { setTo(v); setLimit(PAGE); }}
         />
         <button className="btn btn--sm btn--ghost date-range__reset" type="button" disabled={!from && !to} onClick={() => { setFrom(''); setTo(''); setLimit(PAGE); }}>

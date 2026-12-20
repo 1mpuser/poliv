@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { isoDay, parseDate } from '../format';
-import { Sheet } from './controls';
 import { Icon } from './icons';
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -22,7 +21,7 @@ function monthTitle(date: Date): string {
 interface DateFieldProps {
   /** Короткая подпись над полем: «С», «По» */
   label: string;
-  /** Заголовок календаря в шторке: «Начало периода» */
+  /** Заголовок календаря: «Начало периода» */
   title: string;
   /** YYYY-MM-DD или пустая строка */
   value: string;
@@ -31,7 +30,7 @@ interface DateFieldProps {
   max?: string;
 }
 
-/** Поле даты с календарём в стиле приложения (вместо системного input[type=date]). */
+/** Поле даты с компактным календарём в стиле приложения (вместо системного input[type=date]). */
 export function DateField({ label, title, value, onChange, min, max }: DateFieldProps) {
   const [open, setOpen] = useState(false);
 
@@ -52,8 +51,7 @@ export function DateField({ label, title, value, onChange, min, max }: DateField
           </span>
         </button>
       </div>
-      <Sheet open={open} onClose={() => setOpen(false)}>
-        <h2 className="sheet__title">{title}</h2>
+      <DatePopover open={open} onClose={() => setOpen(false)} title={title}>
         <Calendar
           value={value}
           min={min || undefined}
@@ -62,8 +60,45 @@ export function DateField({ label, title, value, onChange, min, max }: DateField
           onClear={() => { onChange(''); setOpen(false); }}
           onClose={() => setOpen(false)}
         />
-      </Sheet>
+      </DatePopover>
     </>
+  );
+}
+
+/** Маленький немодальный по виду, но модальный по поведению календарь-попап. */
+function DatePopover({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="date-pop"
+      onClose={onClose}
+      onClick={(e) => { if (e.target === ref.current) onClose(); }}
+    >
+      {open && (
+        <div className="date-pop__body">
+          <h2 className="date-pop__title">{title}</h2>
+          {children}
+        </div>
+      )}
+    </dialog>
   );
 }
 
