@@ -3,6 +3,7 @@ import { api } from '../api';
 import { dayLabel, fmtHours, fmtNumber, fmtTime } from '../format';
 import type { EventType, HistoryEvent } from '../types';
 import { useAsync } from '../useAsync';
+import { DateField } from './DateField';
 import { Icon, type IconName } from './icons';
 
 const FILTERS: { value: EventType | 'all'; label: string }[] = [
@@ -101,13 +102,15 @@ export function History({ plantId, version }: { plantId: number; version: number
         ))}
       </div>
       <div className="date-range">
-        <label>С
-          <input className="input" type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setLimit(PAGE); }} />
-        </label>
-        <label>По
-          <input className="input" type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setLimit(PAGE); }} />
-        </label>
-        <button className="btn btn--sm btn--ghost" type="button" disabled={!from && !to} onClick={() => { setFrom(''); setTo(''); setLimit(PAGE); }}>
+        <DateField
+          label="С" title="Начало периода" value={from} max={to || undefined}
+          onChange={(v) => { setFrom(v); setLimit(PAGE); }}
+        />
+        <DateField
+          label="По" title="Конец периода" value={to} min={from || undefined}
+          onChange={(v) => { setTo(v); setLimit(PAGE); }}
+        />
+        <button className="btn btn--sm btn--ghost date-range__reset" type="button" disabled={!from && !to} onClick={() => { setFrom(''); setTo(''); setLimit(PAGE); }}>
           Сбросить
         </button>
       </div>

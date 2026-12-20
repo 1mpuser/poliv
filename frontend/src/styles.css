@@ -462,9 +462,44 @@ svg.i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor;
 .form-error { color: var(--late); font-size: 14px; font-weight: 500; }
 
 /* Диапазон дат в истории */
-.date-range { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 12px; }
-.date-range label { font-size: 13px; color: var(--ink-2); display: grid; gap: 4px; }
-.date-range .input { min-height: 44px; padding: 8px 10px; }
+.date-range { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-bottom: 12px; }
+.date-field-wrap { font-size: 13px; color: var(--ink-2); display: grid; gap: 4px; min-width: 0; }
+.date-field {
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px;
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink);
+  font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.date-field .i { width: 18px; height: 18px; color: var(--ink-2); flex: none; }
+.date-field__value { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.date-field__value--empty { color: var(--ink-2); }
+.date-field:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+@media (max-width: 420px) {
+  .date-range { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .date-range__reset { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* Календарь выбора даты */
+.calendar { display: grid; gap: 12px; }
+.calendar__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.calendar__nav.icon-btn { width: 44px; height: 44px; }
+.calendar__month { font-weight: 600; font-size: 17px; text-align: center; }
+.calendar__weekdays, .calendar__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.calendar__weekday { text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-2); padding: 4px 0; }
+.calendar__day {
+  width: 100%; aspect-ratio: 1; max-width: 44px; max-height: 44px; justify-self: center;
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink); font: inherit; font-size: 15px; font-weight: 500;
+  font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.calendar__day:hover:not(:disabled) { background: var(--surface-2); }
+.calendar__day[data-outside] { color: var(--ink-2); opacity: .55; }
+.calendar__day[data-today] { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font-weight: 700; }
+.calendar__day[data-selected] { background: var(--accent); color: var(--accent-ink); font-weight: 700; box-shadow: none; }
+.calendar__day:disabled { opacity: .3; cursor: default; }
+.calendar__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
+.calendar__close { margin-left: auto; }
 
 .empty { color: var(--ink-2); text-align: center; padding: 24px 8px; }
 
@@ -562,7 +597,7 @@ body:has(.login) { padding-bottom: 0; }
 .tl-item { grid-template-columns: 44px minmax(0, 1fr) auto; }
 .plant-card__name, .plant-card__place, .hero__name, .tl-title, .tl-note,
 .fert-item__meta, .field__label, .field__hint, .chip { overflow-wrap: anywhere; }
-.date-range .input { min-width: 0; }
+.date-field-wrap { min-width: 0; }
 
 /* Сетки не расширяются собственным min-content полей: у input/select есть внутренняя
    ширина (~size=20), которая на 320px выталкивает колонки за карточку */
